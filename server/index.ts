@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { resolve } from 'node:path';
 import { ShopError, type Action } from '../shared/commerce';
 import { openDatabase } from './database';
+import { decodeCover, importImage } from './product-images';
 
 type Store = ReturnType<typeof openDatabase>;
 const cookie = { httpOnly: true, sameSite: 'strict' as const, maxAge: 86400000, path: '/' };
@@ -38,8 +39,35 @@ export function createServer(store: Store) {
       }
       next();
     },
-    express.json({ limit: '64kb' }),
   );
+
+  function adminActor(req: Request) {
+    const id = store.actorFor(token(req));
+    if (!id || !store.isAdmin(id)) throw new ShopError('Chức năng dành cho quản trị.', 403);
+    return id;
+  }
+  function requireAdmin(req: Request, _res: Response, next: NextFunction) {
+    adminActor(req);
+    next();
+  }
+  app.post('/api/product-images/import', requireAdmin, express.json({ limit: '4kb' }), async (req, res) => {
+    const { bytes, type } = await importImage(field(req.body?.url, 8, 2048));
+    res.type(type).send(bytes);
+  });
+  app.post('/api/product-images/save', requireAdmin, express.json({ limit: '768kb' }), (req, res) => {
+    const action = req.body?.action as Action | undefined;
+    if (action?.type !== 'saveProduct') throw new ShopError('Thao tác lưu ảnh không hợp lệ.');
+    res.json(store.apply(adminActor(req), action, decodeCover(req.body?.image)));
+  });
+  app.get('/api/product-images/:id/:revision', (req, res) => {
+    const bytes = store.productImage(req.params.id, req.params.revision, store.actorFor(token(req)));
+    if (!bytes) {
+      res.sendStatus(404);
+      return;
+    }
+    res.type('image/webp').send(Buffer.from(bytes));
+  });
+  app.use('/api', express.json({ limit: '64kb' }));
 
   function actor(req: Request, res: Response) {
     const existing = store.actorFor(token(req));

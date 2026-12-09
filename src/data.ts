@@ -9,11 +9,25 @@ import {
   type Action,
   type ShopView,
 } from '../shared/commerce';
-import { seedEnd, seedProfiles } from '../shared/seed';
+import type { Product } from '../shared/catalog';
+import { seedEnd, seedProducts, seedProfiles } from '../shared/seed';
 
 export const isPages = import.meta.env.MODE === 'pages';
 export const sampleProfiles = seedProfiles.slice(0, 2);
 export const image = (key: string) => `${import.meta.env.BASE_URL}images/${key}.webp`;
+const seeded = new Set(seedProducts.map((product) => product.id));
+const previews = new Map<string, string>();
+export function catalogPhoto(product: Pick<Product, 'id' | 'cover'>, fallback: string) {
+  if (product.cover) {
+    if (isPages) {
+      const preview = previews.get(product.cover);
+      if (preview) return preview;
+    } else {
+      return `/api/product-images/${encodeURIComponent(product.id)}/${encodeURIComponent(product.cover)}`;
+    }
+  }
+  return seeded.has(product.id) ? image(`products/${product.id}`) : fallback;
+}
 const memory = isPages ? createSeed() : null;
 let actor = guestProfile.id;
 
@@ -51,10 +65,48 @@ export async function choose(id: string | null) {
   }
   return id ? login(id, 'BacNinhDemo26') : api<ShopView>('logout', {});
 }
-export async function act(action: Action): Promise<{ orderId?: string; state: ShopView }> {
-  if (!memory) return api('action', action);
-  const result = perform(memory, actor, action, now(), () => crypto.randomUUID());
+export async function act(action: Action, cover?: Blob | null): Promise<{ orderId?: string; state: ShopView }> {
+  if (!memory) {
+    if (action.type === 'saveProduct' && cover !== undefined) {
+      return api('product-images/save', { action, image: cover ? await base64(cover) : null });
+    }
+    return api('action', action);
+  }
+  const id = action.type === 'saveProduct' ? action.product.id
+    : action.type === 'deleteCatalogItem' && action.kind === 'product' ? action.id : undefined;
+  const previous = id ? memory.products.find((product) => product.id === id)?.cover : undefined;
+  const revision = cover ? crypto.randomUUID() : cover;
+  const result = perform(memory, actor, action, now(), () => crypto.randomUUID(), revision);
+  if (cover && revision) previews.set(revision, URL.createObjectURL(cover));
+  if (previous && memory.products.find((product) => product.id === id)?.cover !== previous) {
+    const url = previews.get(previous);
+    if (url) URL.revokeObjectURL(url);
+    previews.delete(previous);
+  }
   return { ...result, state: viewShop(memory, actor, now()) };
+}
+
+function base64(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(new ShopError('Không đọc được ảnh.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function getLinkedImage(url: string, signal: AbortSignal) {
+  const response = await fetch('/api/product-images/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+    signal,
+  });
+  if (!response.ok) {
+    const result = await response.json();
+    throw new ShopError(result.message ?? 'Không tải được ảnh từ link.', response.status);
+  }
+  return response.blob();
 }
 export async function lookup(id: string, key: string): Promise<ReturnType<typeof lookupOrder>> {
   return memory ? lookupOrder(memory, id, key) : api('lookup', { id, lookup: key });

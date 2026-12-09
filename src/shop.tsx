@@ -28,6 +28,7 @@ import {
 import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { categories, categoryName, money, normalizeSearch, type Product } from '../shared/catalog';
 import { image, isPages } from './data';
+import { ProductPhoto } from './product-photo';
 import { useShop } from './session';
 import { Account, Cart, CheckoutPage, Lookup, Orders, Study, Support } from './pages';
 import { Admin } from './admin';
@@ -462,9 +463,9 @@ function Card({ product, reason, flash }: { product: Product; reason?: string; f
     <article className="product-card" data-product={product.id}>
       <div className={`product-media${flash ? ' flash-media' : ''}`}>
         <Link to={link} aria-label={`${product.name} ${product.size}`}>
-          <img
+          <ProductPhoto
             loading="lazy"
-            src={image(product.imageKey ?? product.category)}
+            product={product}
             alt=""
             width="414"
             height="414"
@@ -783,15 +784,15 @@ function Detail() {
           <div className="product-gallery">
             <div className="thumbs">
               <button type="button" aria-pressed={!photo} onClick={() => setPhoto(false)}>
-                <img src={image(product.imageKey ?? product.category)} alt="Xem ảnh sản phẩm" />
+                <ProductPhoto product={product} alt="Xem ảnh sản phẩm" />
               </button>
               <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>
-                <img src={image(product.imageKey ?? product.category)} alt="Xem ảnh phóng cận" />
+                <ProductPhoto product={product} alt="Xem ảnh phóng cận" />
               </button>
             </div>
             <div className={`gallery-photo ${photo ? 'zoom' : ''}`}>
-              <img
-                src={image(product.imageKey ?? product.category)}
+              <ProductPhoto
+                product={product}
                 alt={`Minh họa ${product.name}`}
                 width="414"
                 height="414"

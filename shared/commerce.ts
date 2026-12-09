@@ -182,7 +182,8 @@ export type Action =
   | { type: 'deleteCatalogItem'; kind: ManagedItem; id: string }
   | { type: 'customerLock'; id: string; locked: boolean }
   | { type: 'reviewVisibility'; id: string; productId: string; hidden: boolean }
-  | { type: 'saveProduct'; product: Product; skus: Sku[]; create: boolean }
+  | { type: 'saveProduct'; product: Product; skus: Sku[]; create: boolean; stockBefore?: Record<string, number> }
+  | { type: 'setSkuStock'; id: string; stock: number; before: number }
   | { type: 'saveCoupon'; coupon: Coupon; create: boolean };
 
 export class ShopError extends Error {
@@ -435,6 +436,7 @@ export function perform(
   action: Action,
   now: number,
   random: () => string,
+  cover?: string | null,
 ): { orderId?: string } {
   const profile = data.profiles.find((entry) => entry.id === actor);
   ensure(!profile?.locked, 'Tài khoản đã bị khóa.', 403);
@@ -772,6 +774,16 @@ export function perform(
       review.hidden = action.hidden;
       return {};
     }
+    case 'setSkuStock': {
+      requireAdmin();
+      const sku = getSku(action.id);
+      ensure(integer(action.stock, 0, 100000) && Number.isInteger(action.before), 'Tồn kho không hợp lệ.');
+      ensure(sku.stock === action.before, `Tồn kho hiện tại là ${sku.stock}. Mở lại để cập nhật.`, 409);
+      const product = data.products.find((entry) => entry.id === sku.productId)!;
+      sku.stock = action.stock;
+      product.stock = data.skus.filter((entry) => entry.productId === product.id).reduce((sum, entry) => sum + entry.stock, 0);
+      return {};
+    }
     case 'saveProduct': {
       requireAdmin();
       const p = action.product;
@@ -803,6 +815,7 @@ export function perform(
         'Cần từ 1 đến 12 biến thể.',
       );
       const seen = new Set<string>();
+      const currentSkus = new Map(data.skus.map((entry) => [entry.id, entry]));
       for (const s of action.skus) {
         ensure(
           s &&
@@ -816,7 +829,7 @@ export function perform(
           'Thông tin SKU không hợp lệ.',
         );
         ensure(
-          !data.skus.some((entry) => entry.id === s.id && entry.productId !== p.id),
+          !currentSkus.has(s.id) || currentSkus.get(s.id)!.productId === p.id,
           'Mã SKU đã thuộc sản phẩm khác.',
           409,
         );
@@ -831,6 +844,17 @@ export function perform(
         p.formerPrice === undefined || integer(p.formerPrice, price + 1, 100000000),
         'Giá trước ưu đãi phải cao hơn giá bán.',
       );
+      const nextSkus = action.skus.map((s) => {
+        const current = currentSkus.get(s.id);
+        let stock = s.stock;
+        if (current && action.stockBefore) {
+          const before = Object.hasOwn(action.stockBefore, s.id) ? action.stockBefore[s.id] : undefined;
+          ensure(Number.isInteger(before), 'Biến thể đã thay đổi. Mở lại sản phẩm để cập nhật.', 409);
+          if (stock === before) stock = current.stock;
+          else ensure(current.stock === before, `Tồn SKU ${s.id} hiện là ${current.stock}. Mở lại để cập nhật.`, 409);
+        }
+        return { id: s.id, productId: p.id, name: s.name, price: s.price, stock, active: s.active };
+      });
       const product = {
         id: p.id,
         name: p.name,
@@ -843,22 +867,13 @@ export function perform(
         active: p.active,
         formerPrice: p.formerPrice,
         price,
-        stock: action.skus.reduce((sum, s) => sum + s.stock, 0),
+        stock: nextSkus.reduce((sum, s) => sum + s.stock, 0),
         createdAt: data.products[index]?.createdAt ?? now,
+        cover: cover === null ? undefined : cover ?? data.products[index]?.cover,
       };
       if (index === -1) data.products.push(product);
       else data.products[index] = product;
-      data.skus = [
-        ...data.skus.filter((s) => s.productId !== p.id),
-        ...action.skus.map((s) => ({
-          id: s.id,
-          productId: p.id,
-          name: s.name,
-          price: s.price,
-          stock: s.stock,
-          active: s.active,
-        })),
-      ];
+      data.skus = [...data.skus.filter((s) => s.productId !== p.id), ...nextSkus];
       return {};
     }
     case 'saveCoupon': {

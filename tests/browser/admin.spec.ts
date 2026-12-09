@@ -11,7 +11,14 @@ test('quản trị có tổng quan và quản lý danh mục, thương hiệu, s
     await page.evaluate(() => innerWidth),
   );
   await page.getByRole('button', { name: 'SKU sắp hết' }).click();
-  await expect(page.getByRole('combobox', { name: 'Trạng thái', exact: true })).toHaveValue('low');
+  await expect(page.getByRole('combobox', { name: 'Tồn kho', exact: true })).toHaveValue('low');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => document.documentElement.clientWidth),
+  );
+  await page.getByRole('button', { name: 'Tổng quan', exact: true }).click();
+  await page.getByRole('button', { name: 'SKU hết hàng' }).click();
+  await expect(page.getByRole('combobox', { name: 'Tồn kho', exact: true })).toHaveValue('out');
+  await expect(page.getByRole('row', { name: /face-20/ })).toContainText('Hết hàng');
   await page
     .getByRole('navigation', { name: 'Chức năng quản trị' })
     .getByRole('button', { name: 'Danh mục', exact: true })
@@ -40,19 +47,34 @@ test('quản trị có tổng quan và quản lý danh mục, thương hiệu, s
   await form.getByLabel('Danh mục').selectOption('bo-thu');
   await form.getByLabel('Quy cách').fill('1 hộp');
   await form.getByLabel('Mô tả').fill('Sản phẩm thử của bảng quản trị');
+  await form.getByLabel('Tải ảnh từ máy').setInputFiles('public/images/face.webp');
+  await expect(form.getByAltText('Xem trước ảnh sản phẩm')).toBeVisible();
+  await expect(form.getByLabel('Dán link ảnh')).toHaveCount(0);
   await form.getByLabel('Mã SKU').fill('hop-thu-01');
   await form.getByLabel('Tên biến thể').fill('Hộp');
   await form.getByLabel('Giá bán').fill('120000');
   await form.getByLabel('Tồn kho').fill('4');
   await form.getByRole('button', { name: 'Lưu sản phẩm và tồn kho' }).click();
   await expect(form).toBeHidden();
-  await page.getByRole('searchbox', { name: 'Tìm trong danh sách' }).fill('hop-thu');
+  await page.getByRole('searchbox', { name: 'Tìm trong danh sách' }).fill('hop-thu-01');
+  await page.getByRole('combobox', { name: 'Danh mục', exact: true }).selectOption('bo-thu');
+  await page.getByRole('combobox', { name: 'Thương hiệu', exact: true }).selectOption('thuong-hieu-thu');
+  await page.getByRole('combobox', { name: 'Tồn kho', exact: true }).selectOption('low');
   const productRow = page.getByRole('row', { name: /hop-thu/ });
   await expect(productRow).toContainText('Nhãn thử');
-  await productRow.getByRole('button', { name: 'Sửa hop-thu' }).click();
-  await form.getByLabel('Tồn kho').fill('6');
-  await form.getByRole('button', { name: 'Lưu sản phẩm và tồn kho' }).click();
+  await expect(productRow.locator('img')).toHaveAttribute('src', /^blob:/);
+  await productRow.getByRole('button', { name: 'Sửa tồn hop-thu-01' }).click();
+  await form.getByLabel('Tồn kho mới').fill('6');
+  await form.getByRole('button', { name: 'Lưu tồn kho' }).click();
+  await expect(productRow).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Tồn kho', exact: true }).selectOption('');
   await expect(productRow).toContainText('Hộp · 6');
+  await productRow.getByRole('button', { name: 'Sửa hop-thu' }).click();
+  await form.getByRole('button', { name: 'Dùng ảnh mặc định' }).click();
+  await form.getByRole('button', { name: 'Lưu sản phẩm và tồn kho' }).click();
+  await expect(productRow.locator('img')).not.toHaveAttribute('src', /^blob:/);
+  await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
+  await page.getByRole('searchbox', { name: 'Tìm trong danh sách' }).fill('hop-thu');
   await productRow.locator('summary').click();
   await productRow.getByRole('button', { name: 'Ẩn và lưu trữ' }).click();
   await expect(productRow).toContainText('Đã ẩn');

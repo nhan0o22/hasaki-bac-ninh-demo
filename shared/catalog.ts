@@ -39,6 +39,7 @@ export interface Product {
   brandId?: string;
   category: Category;
   imageKey?: CatalogAsset;
+  cover?: string;
   concerns: Concern[];
   size: string;
   description: string;

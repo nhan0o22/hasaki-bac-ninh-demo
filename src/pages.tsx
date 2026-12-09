@@ -29,7 +29,8 @@ import {
 } from '../shared/commerce';
 import { evaluate } from '../shared/recommend';
 import { cutoff, makeSeedActivities, seedProducts, seedProfiles } from '../shared/seed';
-import { choose, image, isPages, login, lookup, register, sampleProfiles } from './data';
+import { choose, isPages, login, lookup, register, sampleProfiles } from './data';
+import { ProductPhoto } from './product-photo';
 import { useShop } from './session';
 import { Empty, Page, Quantity } from './shop';
 
@@ -268,7 +269,7 @@ export function Cart() {
               const product = view.products.find((entry) => entry.id === sku?.productId);
               return (
                 <article className="cart-line" key={line.skuId}>
-                  {product && <img src={image(product.imageKey ?? product.category)} alt="" />}
+                  {product && <ProductPhoto product={product} alt="" />}
                   <div className="cart-name">
                     {product ? (
                       <Link to={`/san-pham/${product.id}`}>{product.name}</Link>

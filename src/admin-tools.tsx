@@ -129,12 +129,14 @@ export function AdminDialog({
           <X size={19} />
         </button>
       </div>
-      {notice?.error && notice !== firstNotice.current && (
-        <p className="admin-error" role="alert">
-          {notice.message}
-        </p>
-      )}
-      {children}
+      <div className="admin-dialog-body">
+        {notice?.error && notice !== firstNotice.current && (
+          <p className="admin-error" role="alert">
+            {notice.message}
+          </p>
+        )}
+        {children}
+      </div>
     </dialog>
   );
 }

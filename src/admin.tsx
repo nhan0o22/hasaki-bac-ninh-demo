@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Boxes, ClipboardList, Headphones, LayoutDashboard, PackageOpen, Users } from 'lucide-react';
 import { money, normalizeSearch, type Product, type Sku } from '../shared/catalog';
@@ -14,6 +14,9 @@ import {
   type AdminData,
 } from './admin-tools';
 import { ConcernPicker } from './pages';
+import { CoverEditor } from './cover-editor';
+import { getState } from './data';
+import { ProductPhoto } from './product-photo';
 import { useShop } from './session';
 import { Empty, Page } from './shop';
 
@@ -52,7 +55,7 @@ const visibleFilters: [string, string][] = [
   ['hidden', 'Lưu trữ'],
 ];
 const filters: Record<Exclude<Section, 'overview'>, [string, string][]> = {
-  products: [...visibleFilters, ['low', 'SKU sắp hết (≤ 5)']],
+  products: visibleFilters,
   groups: visibleFilters,
   brands: visibleFilters,
   coupons: [
@@ -86,12 +89,17 @@ const blankProduct: Product = {
 };
 const blankSku: Sku = { id: '', productId: '', name: '', price: 0, stock: 0, active: true };
 const blankCoupon: Coupon = { code: '', percent: 10, minimum: 250000, active: true, expiresAt: null };
+const defaultProductFilters = { category: '', brand: '', stock: '', sort: '' };
 
 export function Admin() {
-  const { view, busy, dispatch } = useShop();
+  const { view, busy, dispatch, replace } = useShop();
   const [tab, setTab] = useState<Section>('overview');
   const [control, setControl] = useState(emptyList);
-  const [edit, setEdit] = useState<{ product: Product; skus: Sku[]; create: boolean }>();
+  const [edit, setEdit] = useState<Editing>();
+  const [cover, setCover] = useState<Blob | null>();
+  const [coverWorking, setCoverWorking] = useState(false);
+  const [productFilters, setProductFilters] = useState(defaultProductFilters);
+  const [stockEdit, setStockEdit] = useState<{ sku: Sku; value: string }>();
   const [discount, setDiscount] = useState<{ coupon: Coupon; create: boolean }>();
   if (!view.admin)
     return (
@@ -110,17 +118,28 @@ export function Admin() {
   const matches = (term: string, status: string) =>
     (!control.filter || control.filter === status) && normalizeSearch(term).includes(normalized);
   const storefrontIds = new Set(view.products.map((product) => product.id));
-  const low = skus.filter((sku) => storefrontIds.has(sku.productId) && sku.active && sku.stock <= 5);
-  const lowIds = new Set(low.map((sku) => sku.productId));
-  const productPage = pageOf(
-    products.filter((product) =>
-      matches(
-        `${product.id} ${product.name}`,
-        control.filter === 'low' && lowIds.has(product.id) ? 'low' : product.active ? 'active' : 'hidden',
-      ),
-    ),
-    control,
+  const sellableSkus = skus.filter((sku) => storefrontIds.has(sku.productId) && sku.active);
+  const low = sellableSkus.filter((sku) => sku.stock > 0 && sku.stock <= 5);
+  const out = sellableSkus.filter((sku) => sku.stock === 0);
+  const skusByProduct = new Map<string, Sku[]>();
+  for (const sku of skus) {
+    const group = skusByProduct.get(sku.productId);
+    if (group) group.push(sku);
+    else skusByProduct.set(sku.productId, [sku]);
+  }
+  const lowest = (id: string) => Math.min(...(skusByProduct.get(id) ?? []).filter((sku) => sku.active).map((sku) => sku.stock));
+  const filteredStock = productFilters.stock === 'low' ? low : out;
+  const stockIds = new Set(filteredStock.map((sku) => sku.productId));
+  const filteredProducts = products.filter((product) =>
+    (!productFilters.category || productFilters.category === product.category) &&
+    (!productFilters.brand || productFilters.brand === product.brandId) &&
+    (!productFilters.stock || stockIds.has(product.id)) &&
+    matches(`${product.id} ${product.name} ${(skusByProduct.get(product.id) ?? []).map((sku) => sku.id).join(' ')}`,
+      product.active ? 'active' : 'hidden'),
   );
+  if (productFilters.sort === 'stock') filteredProducts.sort((a, b) => lowest(a.id) - lowest(b.id) || a.id.localeCompare(b.id));
+  if (productFilters.sort === 'newest') filteredProducts.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const productPage = pageOf(filteredProducts, control);
   const orderPage = pageOf(
     view.orders.filter((order) => matches(`${order.id} ${order.recipient}`, order.status)),
     control,
@@ -172,18 +191,45 @@ export function Admin() {
   const onPage = (page: number) => setControl({ ...control, page });
   function open(next: Section, filter = '') {
     setTab(next);
-    setControl({ ...emptyList, filter });
+    setControl(next === 'products' ? emptyList : { ...emptyList, filter });
+    if (next === 'products') setProductFilters({ ...defaultProductFilters, stock: filter });
+  }
+  function changeProductFilters(fields: Partial<typeof defaultProductFilters>) {
+    setProductFilters({ ...productFilters, ...fields });
+    setControl({ ...control, page: 1 });
+  }
+  function closeProduct() {
+    setEdit(undefined);
+    setCover(undefined);
+    setCoverWorking(false);
+  }
+  function newProduct() {
+    setCover(undefined);
+    setCoverWorking(false);
+    setEdit({
+      product: {
+        ...blankProduct,
+        category: admin.groups.find((group) => group.active)?.id ?? '',
+        brandId: admin.brands.find((brand) => brand.active)?.id,
+      },
+      skus: [{ ...blankSku }],
+      create: true,
+    });
   }
   function showProduct(item: Product) {
+    setCover(undefined);
+    setCoverWorking(false);
+    const variants = skusByProduct.get(item.id) ?? [];
     setEdit({
       product: { ...item },
-      skus: skus.filter((entry) => entry.productId === item.id).map((entry) => ({ ...entry })),
+      skus: variants.map((entry) => ({ ...entry })),
+      stockBefore: Object.fromEntries(variants.map((entry) => [entry.id, entry.stock])),
       create: false,
     });
   }
   async function submitProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!edit) return;
+    if (!edit || coverWorking) return;
     const result = await dispatch(
       {
         ...edit,
@@ -191,8 +237,17 @@ export function Admin() {
         skus: edit.skus.map((entry) => ({ ...entry, productId: edit.product.id })),
       },
       'Đã lưu sản phẩm và tồn kho.',
+      cover,
     );
-    if (result) setEdit(undefined);
+    if (result) closeProduct();
+  }
+  async function submitStock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!stockEdit || stockEdit.value === '') return;
+    const { sku, value } = stockEdit;
+    if (await dispatch({ type: 'setSkuStock', id: sku.id, stock: Number(value), before: sku.stock }, 'Đã cập nhật tồn kho.')) {
+      setStockEdit(undefined);
+    }
   }
   async function submitCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -235,6 +290,11 @@ export function Admin() {
                   <strong>{low.length}</strong>
                   <span>SKU sắp hết</span>
                 </button>
+                <button onClick={() => open('products', 'out')}>
+                  <PackageOpen size={22} />
+                  <strong>{out.length}</strong>
+                  <span>SKU hết hàng</span>
+                </button>
                 <button onClick={() => open('returns', 'requested')}>
                   <Boxes size={22} />
                   <strong>{view.returns.filter((entry) => entry.status === 'requested').length}</strong>
@@ -251,15 +311,7 @@ export function Admin() {
                   className="button"
                   onClick={() => {
                     open('products');
-                    setEdit({
-                      product: {
-                        ...blankProduct,
-                        category: admin.groups.find((group) => group.active)?.id ?? '',
-                        brandId: admin.brands.find((brand) => brand.active)?.id,
-                      },
-                      skus: [{ ...blankSku }],
-                      create: true,
-                    });
+                    newProduct();
                   }}
                 >
                   Thêm sản phẩm
@@ -269,14 +321,14 @@ export function Admin() {
                 </button>
               </div>
             </section>
-          ) : (
+          ) : tab !== 'products' ? (
             <ListBar
               label="Tìm trong danh sách"
               control={control}
               setControl={setControl}
               filters={filters[tab]}
             />
-          )}
+          ) : null}
           {(tab === 'groups' || tab === 'brands') && (
             <section className="plain section-space">
               <CatalogEditor
@@ -292,39 +344,92 @@ export function Admin() {
             <section className="plain section-space">
               <div className="section-head">
                 <h2>Sản phẩm và kho</h2>
-                <button
-                  className="button small"
-                  onClick={() =>
-                    setEdit({
-                      product: {
-                        ...blankProduct,
-                        category: admin.groups.find((group) => group.active)?.id ?? '',
-                        brandId: admin.brands.find((brand) => brand.active)?.id,
-                      },
-                      skus: [{ ...blankSku }],
-                      create: true,
-                    })
-                  }
-                >
+                <button className="button small" onClick={newProduct}>
                   Thêm sản phẩm
                 </button>
+              </div>
+              <div className="admin-product-tools">
+                <ListBar label="Tìm trong danh sách" control={control} setControl={setControl} filters={filters.products} />
+                <div className="product-filters">
+                  <label>
+                    Danh mục
+                    <select value={productFilters.category} onChange={(event) => changeProductFilters({ category: event.target.value })}>
+                      <option value="">Tất cả danh mục</option>
+                      {admin.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Thương hiệu
+                    <select value={productFilters.brand} onChange={(event) => changeProductFilters({ brand: event.target.value })}>
+                      <option value="">Tất cả thương hiệu</option>
+                      {admin.brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Tồn kho
+                    <select value={productFilters.stock} onChange={(event) => changeProductFilters({ stock: event.target.value })}>
+                      <option value="">Mọi mức tồn</option>
+                      <option value="low">SKU sắp hết (1–5)</option>
+                      <option value="out">SKU hết hàng (0)</option>
+                    </select>
+                  </label>
+                  <label>
+                    Sắp xếp
+                    <select value={productFilters.sort} onChange={(event) => changeProductFilters({ sort: event.target.value })}>
+                      <option value="">Mặc định</option>
+                      <option value="newest">Mới nhất</option>
+                      <option value="stock">Tồn thấp trước</option>
+                    </select>
+                  </label>
+                </div>
+                {(control.search || control.filter || Object.values(productFilters).some(Boolean)) && (
+                  <button type="button" className="text" onClick={() => {
+                    setProductFilters(defaultProductFilters);
+                    setControl(emptyList);
+                  }}>Xóa bộ lọc</button>
+                )}
               </div>
               {edit && (
                 <AdminDialog
                   title={edit.create ? 'Thêm sản phẩm' : `Chỉnh sửa ${edit.product.id}`}
-                  close={() => setEdit(undefined)}
+                  close={closeProduct}
                 >
                   <ProductForm
                     edit={edit}
                     onChange={setEdit}
                     onSubmit={submitProduct}
-                    onClose={() => setEdit(undefined)}
-                    busy={busy}
+                    onClose={closeProduct}
+                    busy={busy || coverWorking}
                     admin={admin}
+                    coverEditor={<CoverEditor product={{ ...edit.product, imageKey: admin.groups.find((group) => group.id === edit.product.category)?.asset }} cover={cover} working={coverWorking}
+                      onChange={setCover} onWorking={setCoverWorking} />}
                   />
                 </AdminDialog>
               )}
-              <div className="table-wrap">
+              {stockEdit && (
+                <AdminDialog title="Cập nhật tồn kho" close={() => setStockEdit(undefined)}>
+                  <form className="admin-form fields" onSubmit={submitStock}>
+                    <p>{stockEdit.sku.name} · {stockEdit.sku.id}</p>
+                    <label>
+                      Tồn kho mới
+                      <input type="number" min={0} max={100000} step={1} required value={stockEdit.value}
+                        onChange={(event) => setStockEdit({ ...stockEdit, value: event.target.value })} />
+                    </label>
+                    <div className="row">
+                      <button className="button" disabled={busy}>Lưu tồn kho</button>
+                      <button className="text" type="button" disabled={busy} onClick={async () => {
+                        const result = await replace(getState);
+                        const fresh = result?.state.admin?.skus.find((sku) => sku.id === stockEdit.sku.id);
+                        if (result) setStockEdit((current) => current !== stockEdit ? current
+                          : fresh ? { sku: fresh, value: String(fresh.stock) } : undefined);
+                      }}>Tải lại tồn kho</button>
+                    </div>
+                  </form>
+                </AdminDialog>
+              )}
+              {!productPage.count && <p>Không có sản phẩm phù hợp.</p>}
+              {productPage.count > 0 && (
+              <div className="table-wrap admin-product-table">
                 <table>
                   <thead>
                     <tr>
@@ -339,19 +444,24 @@ export function Admin() {
                     {productPage.rows.map((p) => (
                       <tr key={p.id}>
                         <th scope="row">
-                          {p.name}
-                          <small>{p.id}</small>
+                          <div className="admin-product-name">
+                            <ProductPhoto product={{ ...p, imageKey: admin.groups.find((group) => group.id === p.category)?.asset }}
+                              alt="" loading="lazy" width="44" height="44" />
+                            <div>{p.name}<small>{p.id}</small></div>
+                          </div>
                         </th>
                         <td>{admin.brands.find((brand) => brand.id === p.brandId)?.name ?? p.brand}</td>
                         <td>
-                          {skus
-                            .filter((s) => s.productId === p.id)
-                            .map((s) => (
-                              <small className="sku-row" key={s.id}>
+                          {skusByProduct.get(p.id)?.map((s) => (
+                            <div className="sku-row" key={s.id}>
+                              <small>
                                 {s.name} · {s.stock} · {money(s.price)}
-                                {s.active ? '' : ' · Đã ẩn'}
+                                {s.active ? (s.stock === 0 ? ' · Hết hàng' : s.stock <= 5 ? ' · Sắp hết' : '') : ' · Đã ẩn'}
                               </small>
-                            ))}
+                              <button className="text" type="button" aria-label={`Sửa tồn ${s.id}`} disabled={busy}
+                                onClick={() => setStockEdit({ sku: s, value: String(s.stock) })}>Sửa tồn</button>
+                            </div>
+                          ))}
                         </td>
                         <td>{p.active ? 'Đang bán' : 'Đã ẩn'}</td>
                         <td>
@@ -368,6 +478,7 @@ export function Admin() {
                   </tbody>
                 </table>
               </div>
+              )}
               <ListPager result={productPage} onPage={onPage} />
             </section>
           )}
@@ -786,6 +897,7 @@ interface Editing {
   product: Product;
   skus: Sku[];
   create: boolean;
+  stockBefore?: Record<string, number>;
 }
 function ProductForm({
   edit,
@@ -794,6 +906,7 @@ function ProductForm({
   onClose,
   busy,
   admin,
+  coverEditor,
 }: {
   edit: Editing;
   onChange: (edit: Editing) => void;
@@ -801,6 +914,7 @@ function ProductForm({
   onClose: () => void;
   busy: boolean;
   admin: AdminData;
+  coverEditor: ReactNode;
 }) {
   const { dispatch } = useShop();
   const { product, skus, create } = edit;
@@ -899,6 +1013,7 @@ function ProductForm({
           maxLength={1000}
         />
       </label>
+      {coverEditor}
       <ConcernPicker values={product.concerns} onChange={(values) => set({ concerns: values })} />
       <label className="check">
         <input

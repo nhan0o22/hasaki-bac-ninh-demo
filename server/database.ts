@@ -235,23 +235,49 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
       return issueSession(profile.id);
     });
   }
+  function isAdmin(actor: string | null) {
+    return Boolean(actor && db.prepare(`SELECT 1 FROM profiles WHERE id=? AND data->>'role'='admin'
+      AND coalesce(data->>'locked', 0)=0`).get(actor));
+  }
+
+  function productImage(id: string, revision: string, actor: string | null) {
+    const row = db.prepare(`SELECT img.bytes, p.data->>'active' AND g.data->>'active' AND b.data->>'active' AS visible
+      FROM product_images img JOIN products p ON img.product_id=p.id
+      LEFT JOIN catalog_groups g ON g.id=p.data->>'category'
+      LEFT JOIN brands b ON b.id=p.data->>'brandId'
+      WHERE img.product_id=? AND img.revision=?`).get(id, revision);
+    return row && (row.visible || isAdmin(actor)) ? (row.bytes as Uint8Array) : undefined;
+  }
+
   return {
     db,
     read,
     login,
     register,
     actorFor,
+    isAdmin,
+    productImage,
     logout: (token: string) => db.prepare('DELETE FROM sessions WHERE hash=?').run(hashToken(token)),
     startGuest: () => issueSession(`guest-${randomUUID()}`),
     state: (actor: string) => viewShop(read(), actor, clock()),
     lookup: (id: string, lookup: string) => lookupOrder(read(), id, lookup),
-    apply: (actor: string, action: Action) =>
+    apply: (actor: string, action: Action, image?: Buffer | null) =>
       transaction(() => {
         const before = read();
         const state = structuredClone(before);
         const now = clock();
-        const result = perform(state, actor, action, now, randomUUID);
+        const revision = image ? randomUUID() : image;
+        const result = perform(state, actor, action, now, randomUUID, revision);
         save(state, before);
+        if (action.type === 'saveProduct' && image !== undefined) {
+          if (image) {
+            db.prepare(`INSERT INTO product_images(product_id, revision, bytes) VALUES (?, ?, ?)
+              ON CONFLICT(product_id) DO UPDATE SET revision=excluded.revision, bytes=excluded.bytes`)
+              .run(action.product.id, revision!, image);
+          } else {
+            db.prepare('DELETE FROM product_images WHERE product_id=?').run(action.product.id);
+          }
+        }
         if (action.type === 'customerLock' && action.locked)
           db.prepare('DELETE FROM sessions WHERE actor=?').run(action.id);
         return { ...result, state: viewShop(state, actor, now) };

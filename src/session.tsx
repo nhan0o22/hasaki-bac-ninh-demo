@@ -7,7 +7,7 @@ type Context = {
   view: ShopView;
   busy: boolean;
   notice?: { message: string; error: boolean };
-  dispatch: (action: Action, message?: string) => Promise<Result | undefined>;
+  dispatch: (action: Action, message?: string, cover?: Blob | null) => Promise<Result | undefined>;
   replace: (fn: () => Promise<ShopView>) => Promise<Result | undefined>;
   show: (message: string, error?: boolean) => void;
 };
@@ -55,7 +55,7 @@ export function Session({ children }: { children: ReactNode }) {
     },
     [show],
   );
-  const dispatch = useCallback((action: Action, message?: string) => run(() => act(action), message), [run]);
+  const dispatch = useCallback((action: Action, message?: string, cover?: Blob | null) => run(() => act(action, cover), message), [run]);
   const replace = useCallback(
     (fn: () => Promise<ShopView>) => run(async () => ({ state: await fn() })),
     [run],

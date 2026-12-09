@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -44,6 +45,8 @@ const stock = (data = createSeed()) => data.skus.find((sku) => sku.id === cart.i
 test('tạo dữ liệu tám nhóm và xếp hạng khác nhau cho Linh và Minh', () => {
   const data = createSeed();
   assert.equal(data.products.length, 160);
+  const photos = seedProducts.map(({ id }) => readFileSync(`public/images/products/${id}.webp`));
+  assert.equal(new Set(photos.map((photo) => createHash('sha256').update(photo).digest('hex'))).size, 160);
   assert.equal(data.skus.length, 320);
   assert.equal(data.activities.length, 5000);
   const lin = viewShop(data, 'demo-001', now);
@@ -65,6 +68,44 @@ test('tạo dữ liệu tám nhóm và xếp hạng khác nhau cho Linh và Minh
   assert.equal(results.rows.length, 3);
 });
 
+test('ảnh lưu cùng sản phẩm và cập nhật tồn chống ghi đè đơn vừa đặt', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'hbn-images-'));
+  const file = join(folder, 'store.sqlite');
+  let db = openDatabase(file);
+  try {
+    const initial = db.read();
+    const product = initial.products.find((entry) => entry.id === 'face-01')!;
+    const skus = initial.skus.filter((entry) => entry.productId === product.id);
+    const stockBefore = Object.fromEntries(skus.map((entry) => [entry.id, entry.stock]));
+    const save = { type: 'saveProduct', product, skus, create: false, stockBefore } as const;
+    const bytes = readFileSync('public/images/face.webp');
+    assert.throws(() => db.apply('demo-001', save, bytes), { status: 403 });
+    db.apply('demo-001', cart);
+    db.apply('demo-001', purchase);
+    const current = stock(initial) - cart.quantity;
+    assert.throws(() => db.apply('admin-demo', { type: 'setSkuStock', id: cart.id, before: stock(initial), stock: 8 }), { status: 409 });
+    assert.throws(() => db.apply('admin-demo', { ...save, skus: skus.map((sku) => sku.id === cart.id ? { ...sku, stock: 8 } : sku) }, bytes), { status: 409 });
+    assert.equal(db.db.prepare('SELECT count(*) AS count FROM product_images').get()?.count, 0);
+    const saved = db.apply('admin-demo', save, bytes).state.products.find((entry) => entry.id === product.id)!;
+    assert.equal(stock(db.read()), current);
+    const revision = saved.cover!;
+    assert.ok(revision);
+    db.close();
+    db = openDatabase(file);
+    assert.deepEqual(Buffer.from(db.productImage(product.id, revision, null)!), bytes);
+    db.apply('admin-demo', { type: 'setSkuStock', id: cart.id, before: current, stock: 8 });
+    assert.equal(stock(db.read()), 8);
+    db.apply('admin-demo', { type: 'catalogVisibility', kind: 'product', id: product.id, active: false });
+    assert.equal(db.productImage(product.id, revision, null), undefined);
+    assert.ok(db.productImage(product.id, revision, 'admin-demo'));
+    db.apply('admin-demo', save, null);
+    assert.equal(db.productImage(product.id, revision, 'admin-demo'), undefined);
+  } finally {
+    db.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('migration giữ đơn cũ, mô tả đã chỉnh sửa và tham chiếu quản trị', () => {
   const folder = mkdtempSync(join(tmpdir(), 'hbn-v2-'));
   const file = join(folder, 'legacy.sqlite');
@@ -74,7 +115,7 @@ test('migration giữ đơn cũ, mô tả đã chỉnh sửa và tham chiếu qu
     const { orderId } = db.apply('demo-001', purchase);
     const historical = structuredClone(db.read().orders[0]);
     db.db
-      .exec(`DELETE FROM metadata WHERE key IN ('catalog-v2', 'content-v3'); DROP TABLE catalog_groups; DROP TABLE brands;
+      .exec(`DELETE FROM metadata WHERE key IN ('catalog-v2', 'content-v3'); DROP TABLE catalog_groups; DROP TABLE brands; DROP TABLE product_images;
       UPDATE products SET data=json_remove(data, '$.brandId');`);
     const description = db.db.prepare(
       `UPDATE products SET data=json_set(data, '$.description', ?) WHERE id=?`,
@@ -87,6 +128,7 @@ test('migration giữ đơn cũ, mô tả đã chỉnh sửa và tham chiếu qu
     db.close();
     db = openDatabase(file);
     assert.equal(db.read().groups.length, 8);
+    assert.equal(db.db.prepare('SELECT count(*) AS count FROM product_images').get()?.count, 0);
     assert.ok(db.read().products.every((item) => item.brandId));
     assert.equal(
       db.read().products.find((item) => item.id === 'face-01')?.description,

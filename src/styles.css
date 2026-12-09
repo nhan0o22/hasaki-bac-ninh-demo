@@ -1629,10 +1629,12 @@ footer {
     background: #f9fffc;
   }
   .hero-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding-top: 8px;
   }
   .hero-panel {
+    width: 100%;
+    min-width: 0;
     height: auto;
     min-height: 125px;
     aspect-ratio: 2.73;

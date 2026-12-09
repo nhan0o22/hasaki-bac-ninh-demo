@@ -53,6 +53,10 @@ const icons = {
   pill: Pill,
   brush: Brush,
 };
+function groupIcon(asset: string) {
+  const icon = categories.find((entry) => entry.id === asset)?.icon;
+  return icon ? icons[icon] : Tag;
+}
 const links = [
   ['/uu-dai', 'HASAKI DEALS'],
   ['/san-pham?giam=1', 'HOT DEALS'],
@@ -255,8 +259,8 @@ function Header() {
                 <Link to="/san-pham">
                   Tất cả sản phẩm <ChevronRight size={15} />
                 </Link>
-                {categories.map((category) => {
-                  const Icon = icons[category.icon];
+                {view.groups.map((category) => {
+                  const Icon = groupIcon(category.asset);
                   return (
                     <Link key={category.id} to={`/danh-muc/${category.id}`}>
                       <Icon size={17} />
@@ -288,13 +292,20 @@ function Header() {
 function Home() {
   const { view, replace, busy } = useShop();
   const [slide, setSlide] = useState(0);
+  const face = view.groups.find((group) => group.id === 'face');
+  const makeup = view.groups.find((group) => group.id === 'makeup');
   const banners = [
     { top: '12.12', title: 'Thêm lựa chọn làm đẹp', detail: 'Khám phá ưu đãi mô phỏng', path: '/uu-dai' },
-    { top: 'DƯỠNG DA', title: 'Chăm da theo nhu cầu', detail: 'Xem chăm sóc da mặt', path: '/danh-muc/face' },
+    {
+      top: 'DƯỠNG DA',
+      title: 'Chăm da theo nhu cầu',
+      detail: face ? `Xem ${face.name.toLowerCase()}` : 'Xem sản phẩm',
+      path: face ? '/danh-muc/face' : '/san-pham',
+    },
     { top: 'BẮC NINH', title: 'Gợi ý dành riêng cho bạn', detail: 'Chọn hồ sơ mẫu', path: '/tai-khoan' },
   ];
   const current = banners[slide];
-  const featured = categories
+  const featured = view.groups
     .flatMap(
       (category) =>
         view.products.find((p) => p.category === category.id && p.stock > 0 && p.formerPrice) ?? [],
@@ -327,30 +338,30 @@ function Home() {
               </div>
             </div>
             <div className="side-banners">
-              <Link className="side-banner skincare" to="/danh-muc/face">
+              <Link className="side-banner skincare" to={face ? '/danh-muc/face' : '/san-pham'}>
                 <div>
-                  <strong>CHĂM SÓC DA MẶT</strong>
+                  <strong>{face ? face.name.toUpperCase() : 'DANH MỤC SẢN PHẨM'}</strong>
                   <span>Khám phá danh mục</span>
                 </div>
-                <img src={image('face')} alt="" />
+                <img src={image(face?.asset ?? 'face')} alt="" />
               </Link>
-              <Link className="side-banner makeup" to="/danh-muc/makeup">
+              <Link className="side-banner makeup" to={makeup ? '/danh-muc/makeup' : '/uu-dai'}>
                 <div>
-                  <strong>TRANG ĐIỂM</strong>
+                  <strong>{makeup ? makeup.name.toUpperCase() : 'ƯU ĐÃI MÔ PHỎNG'}</strong>
                   <span>Xem sản phẩm</span>
                 </div>
-                <img src={image('makeup')} alt="" />
+                <img src={image(makeup?.asset ?? 'makeup')} alt="" />
               </Link>
             </div>
           </section>
           <div className="shortcuts">
-            {categories.map((category, i) => {
-              const Icon = icons[category.icon];
+            {view.groups.map((category, i) => {
+              const Icon = groupIcon(category.asset);
               return (
                 <Link
                   to={`/danh-muc/${category.id}`}
                   key={category.id}
-                  style={{ '--shortcut': shortcutColors[i] } as React.CSSProperties}
+                  style={{ '--shortcut': shortcutColors[i % shortcutColors.length] } as React.CSSProperties}
                 >
                   <span>
                     <Icon size={27} />
@@ -416,9 +427,9 @@ function Home() {
             </Link>
           </div>
           <div className="brand-grid">
-            {[...new Set(view.products.map((p) => p.brand))].slice(0, 8).map((brand) => (
-              <Link to={`/san-pham?brand=${encodeURIComponent(brand)}`} key={brand}>
-                {brand}
+            {view.brands.slice(0, 8).map((brand) => (
+              <Link to={`/san-pham?brand=${encodeURIComponent(brand.id)}`} key={brand.id}>
+                {brand.name}
               </Link>
             ))}
           </div>
@@ -483,7 +494,13 @@ function Card({ product, reason, flash }: { product: Product; reason?: string; f
     <article className="product-card" data-product={product.id}>
       <div className={`product-media${flash ? ' flash-media' : ''}`}>
         <Link to={link} aria-label={`${product.name} ${product.size}`}>
-          <img loading="lazy" src={image(product.category)} alt="" width="414" height="414" />
+          <img
+            loading="lazy"
+            src={image(product.imageKey ?? product.category)}
+            alt=""
+            width="414"
+            height="414"
+          />
         </Link>
         {product.formerPrice && (
           <span className="discount">-{Math.round((1 - product.price / product.formerPrice) * 100)}%</span>
@@ -526,18 +543,23 @@ function Catalog({ deals = false }: { deals?: boolean }) {
   const { id } = useParams();
   const { view } = useShop();
   const [params, setParams] = useSearchParams();
-  const category = categories.find((entry) => entry.id === id);
+  const category = view.groups.find((entry) => entry.id === id);
   const cx = id ?? params.get('nhom') ?? '';
   const q = params.get('q') ?? '';
-  const selectedBrand = params.get('brand') ?? '';
+  const brandParam = params.get('brand') ?? '';
+  const selectedBrand =
+    view.brands.find(
+      (brand) => brand.id === brandParam || brand.name === brandParam || brand.legacyName === brandParam,
+    )?.id ?? brandParam;
   const selectedSort = params.get('sap') ?? '';
   const sale = deals || params.get('giam') === '1';
   const sortByPopular = new Map(view.popularIds.map((productId, i) => [productId, i]));
-  const brands = [...new Set(view.products.map((p) => p.brand))].sort();
+  const brands = view.brands.slice().sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const groupNames = new Map(view.groups.map((group) => [group.id, group.name]));
   const products = view.products.filter(
     (p) =>
       (!cx || p.category === cx) &&
-      (!selectedBrand || p.brand === selectedBrand) &&
+      (!selectedBrand || p.brandId === selectedBrand) &&
       (!sale || p.formerPrice !== undefined) &&
       (!params.has('con') || p.stock > 0) &&
       (!params.has('gia') || p.price <= Number(params.get('gia'))) &&
@@ -545,7 +567,7 @@ function Catalog({ deals = false }: { deals?: boolean }) {
         .split(/\s+/)
         .every((part) =>
           normalizeSearch(
-            `${p.name} ${p.brand} ${categoryName(p.category)} ${p.concerns.join(' ')}`,
+            `${p.name} ${p.brand} ${groupNames.get(p.category) ?? ''} ${p.concerns.join(' ')}`,
           ).includes(part),
         ),
   );
@@ -586,22 +608,22 @@ function Catalog({ deals = false }: { deals?: boolean }) {
       )}
       {category && (
         <div className="plain category-brands" aria-label="Thương hiệu trong danh mục">
-          {[
-            ...new Set(
-              view.products
-                .filter((product) => product.category === category.id)
-                .map((product) => product.brand),
-            ),
-          ].map((brand) => (
-            <button
-              type="button"
-              aria-pressed={selectedBrand === brand}
-              key={brand}
-              onClick={() => set('brand', selectedBrand === brand ? '' : brand)}
-            >
-              {brand}
-            </button>
-          ))}
+          {brands
+            .filter((brand) =>
+              view.products.some(
+                (product) => product.category === category.id && product.brandId === brand.id,
+              ),
+            )
+            .map((brand) => (
+              <button
+                type="button"
+                aria-pressed={selectedBrand === brand.id}
+                key={brand.id}
+                onClick={() => set('brand', selectedBrand === brand.id ? '' : brand.id)}
+              >
+                {brand.name}
+              </button>
+            ))}
         </div>
       )}
       <div className="catalog">
@@ -610,7 +632,7 @@ function Catalog({ deals = false }: { deals?: boolean }) {
           <div className="filter-list">
             <strong>Danh mục</strong>
             <Link to="/san-pham">Tất cả sản phẩm</Link>
-            {categories.map((entry) => (
+            {view.groups.map((entry) => (
               <Link
                 aria-current={cx === entry.id ? 'page' : undefined}
                 key={entry.id}
@@ -625,7 +647,9 @@ function Catalog({ deals = false }: { deals?: boolean }) {
             <select value={selectedBrand} onChange={(event) => set('brand', event.target.value)}>
               <option value="">Tất cả</option>
               {brands.map((brand) => (
-                <option key={brand}>{brand}</option>
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
               ))}
             </select>
           </label>
@@ -711,11 +735,14 @@ function Brands() {
   return (
     <Page title="Thương hiệu">
       <div className="plain brand-grid">
-        {[...new Set(view.products.map((product) => product.brand))].sort().map((brand) => (
-          <Link key={brand} to={`/san-pham?brand=${encodeURIComponent(brand)}`}>
-            {brand}
-          </Link>
-        ))}
+        {view.brands
+          .slice()
+          .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+          .map((brand) => (
+            <Link key={brand.id} to={`/san-pham?brand=${encodeURIComponent(brand.id)}`}>
+              {brand.name}
+            </Link>
+          ))}
       </div>
     </Page>
   );
@@ -783,7 +810,9 @@ function Detail() {
       <nav className="crumb" aria-label="Vị trí trang">
         <Link to="/">Trang chủ</Link>
         <ChevronRight size={13} />
-        <Link to={`/danh-muc/${product.category}`}>{categoryName(product.category)}</Link>
+        <Link to={`/danh-muc/${product.category}`}>
+          {view.groups.find((group) => group.id === product.category)?.name ?? categoryName(product.category)}
+        </Link>
         <ChevronRight size={13} />
         <span>{product.name}</span>
       </nav>
@@ -792,14 +821,19 @@ function Detail() {
           <div className="product-gallery">
             <div className="thumbs">
               <button type="button" aria-pressed={!photo} onClick={() => setPhoto(false)}>
-                <img src={image(product.category)} alt="Xem ảnh sản phẩm" />
+                <img src={image(product.imageKey ?? product.category)} alt="Xem ảnh sản phẩm" />
               </button>
               <button type="button" aria-pressed={photo} onClick={() => setPhoto(true)}>
-                <img src={image(product.category)} alt="Xem ảnh phóng cận" />
+                <img src={image(product.imageKey ?? product.category)} alt="Xem ảnh phóng cận" />
               </button>
             </div>
             <div className={`gallery-photo ${photo ? 'zoom' : ''}`}>
-              <img src={image(product.category)} alt={`Minh họa ${product.name}`} width="414" height="414" />
+              <img
+                src={image(product.imageKey ?? product.category)}
+                alt={`Minh họa ${product.name}`}
+                width="414"
+                height="414"
+              />
             </div>
             <button
               className="text gallery-like"
@@ -817,7 +851,10 @@ function Detail() {
             </button>
           </div>
           <div className="product-detail">
-            <Link className="brand-label" to={`/san-pham?brand=${encodeURIComponent(product.brand)}`}>
+            <Link
+              className="brand-label"
+              to={`/san-pham?brand=${encodeURIComponent(product.brandId ?? product.brand)}`}
+            >
               {product.brand.toUpperCase()}
             </Link>
             <h1>

@@ -1,6 +1,6 @@
 {
   "name": "hasaki-bac-ninh-demo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13.1" },
@@ -10,6 +10,8 @@
     "build:pages": "tsc --noEmit && vite build --mode pages",
     "start": "tsx server/index.ts",
     "db:init": "tsx server/initialize.ts",
+    "db:backup": "node scripts/database-copy.mjs backup",
+    "db:restore": "node scripts/database-copy.mjs restore",
     "data:export": "tsx scripts/export-data.ts",
     "evaluate": "tsx scripts/evaluate.ts",
     "test": "tsx --test tests/*.test.ts",

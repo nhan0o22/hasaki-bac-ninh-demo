@@ -6,6 +6,8 @@ Website dùng dữ liệu mô phỏng gồm 8 nhóm, 160 sản phẩm, 320 SKU, 
 
 ```mermaid
 erDiagram
+    CATALOG_GROUPS ||--o{ PRODUCTS : organizes
+    BRANDS ||--o{ PRODUCTS : identifies
     PRODUCTS ||--|{ SKUS : lists
     PRODUCTS ||--o{ ACTIVITY : receives
     PROFILES ||--o{ ACTIVITY : creates
@@ -21,6 +23,8 @@ erDiagram
 Phiên khách và phiên đăng nhập có định danh riêng. Giỏ và yêu thích lưu theo định danh phiên hoặc tài khoản. Đơn lưu dòng hàng cùng tên, giá và SKU tại thời điểm mua. Trạng thái đơn, dòng hàng, lịch sử và giá được lưu dưới dạng JSON trong SQLite. Khóa tham chiếu bảo vệ quan hệ SKU, trả hàng, thanh toán và đánh giá. Checkout ghi tồn kho, đơn, giao dịch và xoá giỏ trong một transaction SQLite. Khóa duy nhất `(actor, request_key)` chống trùng đơn khi gửi lại.
 
 Quyền tra cứu công khai cần cả mã đơn và mã bảo mật. Chỉ chủ đơn gửi được đánh giá, hỗ trợ và đổi trả. Quản trị điều phối giao hàng, xử lý yêu cầu, cập nhật tồn kho và mã giảm giá. Khi nhận một phần hàng trả, tiền hàng hoàn theo phần đã nhận và phân bổ giảm giá theo giá trị dòng hàng. Hoàn toàn bộ đơn bao gồm phí giao mô phỏng.
+
+Migration `catalog-v2` lưu danh mục và thương hiệu ở bảng riêng. Ứng dụng kiểm tra các quan hệ danh mục và thương hiệu khi cập nhật sản phẩm. ID danh mục và ID thương hiệu là khóa ổn định. Tên thương hiệu từ dữ liệu v1 vẫn dùng được ở link lọc cũ. Mục đang được tham chiếu có thể lưu trữ để giữ lịch sử. Phiên khách bị khóa bị thu hồi và đánh giá được ẩn khỏi cửa hàng theo cờ kiểm duyệt.
 
 ## Đánh giá gợi ý
 

@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:4183/hasaki-bac-ninh-demo/';
+const basePath = process.env.HBN_TEST_BASE ?? '/hasaki-bac-ninh-demo/';
+if (!/^\/[a-z0-9-]+\/$/.test(basePath)) throw new Error('Invalid HBN_TEST_BASE');
+const baseURL = `http://127.0.0.1:4183${basePath}`;
 export default defineConfig({
   testDir: 'tests/browser',
   timeout: 45_000,
@@ -10,8 +12,7 @@ export default defineConfig({
     { name: 'mobile', use: devices['Pixel 7'] },
   ],
   webServer: {
-    command:
-      'npx vite preview --mode pages --host 127.0.0.1 --base /hasaki-bac-ninh-demo/ --port 4183 --strictPort',
+    command: `npx vite preview --mode pages --host 127.0.0.1 --base ${basePath} --port 4183 --strictPort`,
     url: baseURL,
     timeout: 45000,
   },

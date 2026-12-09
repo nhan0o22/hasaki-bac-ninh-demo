@@ -1,8 +1,13 @@
 import {
   categories,
+  brandKey,
+  initialGroups,
+  legacyBrands,
   concerns,
   mockLocations,
   type Activity,
+  type Brand,
+  type CatalogGroup,
   type Concern,
   type Product,
   type Profile,
@@ -78,6 +83,7 @@ export interface OrderLine extends Line {
   name: string;
   price: number;
   category: Product['category'];
+  imageKey?: Product['imageKey'];
 }
 export interface Checkout {
   key: string;
@@ -130,6 +136,7 @@ export interface Review {
   author: string;
   rating: number;
   text: string;
+  hidden?: boolean;
 }
 export interface Ticket {
   id: string;
@@ -139,6 +146,9 @@ export interface Ticket {
   status: 'open' | 'closed';
 }
 export interface ShopData {
+  groups: CatalogGroup[];
+  brands: Brand[];
+  customerLogins: Record<string, string>;
   products: Product[];
   skus: Sku[];
   profiles: Profile[];
@@ -153,6 +163,7 @@ export interface ShopData {
   tickets: Ticket[];
 }
 export const supportTopics = ['Hỏi về giao hàng', 'Hỏi về ưu đãi', 'Hỏi về đổi trả'] as const;
+export type ManagedItem = 'group' | 'brand' | 'product' | 'sku' | 'coupon';
 export type Action =
   | { type: 'view' | 'favorite'; id: string }
   | { type: 'cart'; id: string; quantity: number }
@@ -165,6 +176,12 @@ export type Action =
   | { type: 'review'; id: string; productId: string; rating: number; text: string }
   | { type: 'ticket'; id: string; topic: string }
   | { type: 'ticketClose'; id: string }
+  | { type: 'saveGroup'; group: CatalogGroup; create: boolean }
+  | { type: 'saveBrand'; brand: Brand; create: boolean }
+  | { type: 'catalogVisibility'; kind: ManagedItem; id: string; active: boolean }
+  | { type: 'deleteCatalogItem'; kind: ManagedItem; id: string }
+  | { type: 'customerLock'; id: string; locked: boolean }
+  | { type: 'reviewVisibility'; id: string; productId: string; hidden: boolean }
   | { type: 'saveProduct'; product: Product; skus: Sku[]; create: boolean }
   | { type: 'saveCoupon'; coupon: Coupon; create: boolean };
 
@@ -189,8 +206,15 @@ const allowedConcerns = (value: unknown): value is Concern[] =>
   Array.isArray(value) && value.length <= concerns.length && value.every((entry) => concerns.includes(entry));
 
 export function createSeed(): ShopData {
+  const brands = legacyBrands(seedProducts);
   return {
-    products: structuredClone(seedProducts),
+    groups: structuredClone(initialGroups),
+    brands,
+    customerLogins: { 'demo-001': 'demo-001', 'demo-002': 'demo-002' },
+    products: structuredClone(seedProducts).map((product) => ({
+      ...product,
+      brandId: brands.find((brand) => brand.name === product.brand)!.id,
+    })),
     skus: structuredClone(seedSkus),
     profiles: structuredClone([...seedProfiles, adminProfile, guestProfile]),
     coupons: [
@@ -208,14 +232,23 @@ export function createSeed(): ShopData {
   };
 }
 
-export function availableProducts(data: Pick<ShopData, 'products' | 'skus'>) {
+export function availableProducts(data: Pick<ShopData, 'products' | 'skus' | 'groups' | 'brands'>) {
+  const groups = new Map(data.groups.filter((group) => group.active).map((group) => [group.id, group]));
+  const brands = new Map(data.brands.filter((brand) => brand.active).map((brand) => [brand.id, brand]));
   return data.products
-    .filter((product) => product.active)
+    .filter(
+      (product) =>
+        product.active &&
+        groups.has(product.category) &&
+        brands.has(product.brandId ?? brandKey(product.brand)),
+    )
     .map((product) => {
       const variants = data.skus.filter((sku) => sku.productId === product.id && sku.active);
       const price = Math.min(...variants.map((sku) => sku.price));
       return {
         ...product,
+        brand: brands.get(product.brandId ?? brandKey(product.brand))!.name,
+        imageKey: groups.get(product.category)!.asset,
         price: variants.length ? price : product.price,
         formerPrice: product.formerPrice && product.formerPrice > price ? product.formerPrice : undefined,
         stock: variants.reduce((sum, sku) => sum + sku.stock, 0),
@@ -223,8 +256,66 @@ export function availableProducts(data: Pick<ShopData, 'products' | 'skus'>) {
     });
 }
 
+export function catalogReferences(data: ShopData) {
+  const products = new Set(data.activities.map((event) => event.productId));
+  for (const ids of Object.values(data.favorites)) for (const id of ids) products.add(id);
+  const skus = new Set(
+    Object.values(data.carts)
+      .flat()
+      .map((line) => line.skuId),
+  );
+  const coupons = new Set<string>();
+  for (const order of data.orders) {
+    if (order.coupon) coupons.add(order.coupon);
+    for (const item of order.items) {
+      products.add(item.productId);
+      skus.add(item.skuId);
+    }
+  }
+  for (const review of data.reviews) products.add(review.productId);
+  for (const sku of data.skus) if (skus.has(sku.id)) products.add(sku.productId);
+  return {
+    group: new Set([
+      ...data.products.map((product) => product.category),
+      ...data.orders.flatMap((order) => order.items.map((item) => item.category)),
+    ]),
+    brand: new Set(data.products.map((product) => product.brandId ?? brandKey(product.brand))),
+    product: products,
+    sku: skus,
+    coupon: coupons,
+  };
+}
+
+function managedItems(data: ShopData, kind: ManagedItem) {
+  switch (kind) {
+    case 'group':
+      return data.groups;
+    case 'brand':
+      return data.brands;
+    case 'product':
+      return data.products;
+    case 'sku':
+      return data.skus;
+    case 'coupon':
+      return data.coupons;
+    default:
+      throw new ShopError('Loại dữ liệu không hợp lệ.');
+  }
+}
+
+function saveNamed<T extends Brand | CatalogGroup>(list: T[], item: T, create: boolean) {
+  const index = list.findIndex((entry) => entry.id === item.id);
+  ensure(
+    typeof create === 'boolean' && create === (index === -1),
+    create ? 'Mã đã tồn tại.' : 'Không tìm thấy mục.',
+    409,
+  );
+  if (index === -1) list.push(item);
+  else list[index] = item;
+}
+
 export function viewShop(data: ShopData, actor: string, now: number) {
-  const profile = data.profiles.find((entry) => entry.id === actor) ?? null;
+  const profile = data.profiles.find((entry) => entry.id === actor && !entry.locked) ?? null;
   const admin = profile?.role === 'admin';
   const products = availableProducts(data);
   const visible = new Set(products.map((product) => product.id));
@@ -242,6 +333,8 @@ export function viewShop(data: ShopData, actor: string, now: number) {
   return {
     profile: profile?.id === guestProfile.id || !profile ? null : profile,
     products,
+    groups: data.groups.filter((group) => group.active),
+    brands: data.brands.filter((brand) => brand.active),
     skus: data.skus.filter((sku) => sku.active && visible.has(sku.productId)),
     coupons: data.coupons.filter(
       (coupon) => coupon.active && (coupon.expiresAt === null || coupon.expiresAt > now),
@@ -249,7 +342,7 @@ export function viewShop(data: ShopData, actor: string, now: number) {
     orders,
     returns: data.returns.filter((entry) => orderIds.has(entry.orderId)),
     payments: data.payments.filter((entry) => orderIds.has(entry.orderId)),
-    reviews: data.reviews.filter((entry) => visible.has(entry.productId)),
+    reviews: data.reviews.filter((entry) => !entry.hidden && visible.has(entry.productId)),
     cart: Object.hasOwn(data.carts, actor) ? data.carts[actor] : [],
     favorites: Object.hasOwn(data.favorites, actor) ? data.favorites[actor] : [],
     tickets: data.tickets.filter((ticket) => admin || ticket.actor === actor),
@@ -264,7 +357,27 @@ export function viewShop(data: ShopData, actor: string, now: number) {
     popularIds: rankProducts(products, events, null, 'popular', rankingTime, products.length).map(
       (entry) => entry.product.id,
     ),
-    admin: admin ? { products: data.products, skus: data.skus, coupons: data.coupons } : null,
+    admin: admin
+      ? {
+          products: data.products,
+          skus: data.skus,
+          coupons: data.coupons,
+          groups: data.groups,
+          brands: data.brands,
+          reviews: data.reviews,
+          customers: data.profiles
+            .filter((entry) => entry.role === 'customer' && Object.hasOwn(data.customerLogins, entry.id))
+            .map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              login: data.customerLogins[entry.id],
+              locked: Boolean(entry.locked),
+            })),
+          references: Object.fromEntries(
+            Object.entries(catalogReferences(data)).map(([kind, ids]) => [kind, [...ids]]),
+          ) as Record<ManagedItem, string[]>,
+        }
+      : null,
   };
 }
 export type ShopView = ReturnType<typeof viewShop>;
@@ -291,6 +404,7 @@ export function quote(
       name: `${product.name} · ${sku.name}`,
       price: sku.price,
       category: product.category,
+      imageKey: product.imageKey,
     };
   });
   const subtotal = items.reduce((sum, line) => sum + line.price * line.quantity, 0);
@@ -323,6 +437,7 @@ export function perform(
   random: () => string,
 ): { orderId?: string } {
   const profile = data.profiles.find((entry) => entry.id === actor);
+  ensure(!profile?.locked, 'Tài khoản đã bị khóa.', 403);
   const admin = profile?.role === 'admin';
   const getOrder = (id: string) => {
     const order = data.orders.find((entry) => entry.id === id && (admin || actor === entry.actor));
@@ -345,7 +460,7 @@ export function perform(
     case 'view':
     case 'favorite': {
       ensure(
-        data.products.some((product) => product.id === action.id && product.active),
+        availableProducts(data).some((product) => product.id === action.id),
         'Không tìm thấy sản phẩm.',
         404,
       );
@@ -367,7 +482,7 @@ export function perform(
       ensure(
         action.quantity === 0 ||
           (sku.active &&
-            data.products.some((p) => p.id === sku.productId && p.active) &&
+            availableProducts(data).some((p) => p.id === sku.productId) &&
             action.quantity <= sku.stock),
         'Số lượng vượt tồn kho của biến thể.',
         409,
@@ -406,7 +521,13 @@ export function perform(
       ensure(text(action.coupon, 0, 24), 'Mã ưu đãi không hợp lệ.');
       const lines = data.carts[actor] ?? [];
       ensure(lines.length, 'Giỏ hàng đang trống.');
-      const result = quote(data, lines, action.coupon, action.shipping, now);
+      const result = quote(
+        { ...data, products: availableProducts(data) },
+        lines,
+        action.coupon,
+        action.shipping,
+        now,
+      );
       ensure(
         action.payment !== 'online' || action.outcome === 'success',
         'Thanh toán mô phỏng thất bại. Giỏ hàng vẫn còn nguyên.',
@@ -551,7 +672,7 @@ export function perform(
         (entry) => entry.orderId === review.orderId && entry.productId === review.productId,
       );
       if (index === -1) data.reviews.push(review);
-      else data.reviews[index] = review;
+      else data.reviews[index] = { ...review, hidden: data.reviews[index].hidden };
       return {};
     }
     case 'ticket': {
@@ -571,17 +692,102 @@ export function perform(
       ticket.status = 'closed';
       return {};
     }
+    case 'saveGroup': {
+      requireAdmin();
+      const group = action.group;
+      ensure(
+        group &&
+          slug(group.id) &&
+          text(group.name, 2, 80) &&
+          typeof group.active === 'boolean' &&
+          categories.some((entry) => entry.id === group.asset),
+        'Danh mục không hợp lệ.',
+      );
+      saveNamed(
+        data.groups,
+        { id: group.id, name: group.name.trim(), active: group.active, asset: group.asset },
+        action.create,
+      );
+      return {};
+    }
+    case 'saveBrand': {
+      requireAdmin();
+      const brand = action.brand;
+      ensure(
+        brand && slug(brand.id) && text(brand.name, 2, 70) && typeof brand.active === 'boolean',
+        'Thương hiệu không hợp lệ.',
+      );
+      const previous = data.brands.find((entry) => entry.id === brand.id);
+      saveNamed(
+        data.brands,
+        { id: brand.id, name: brand.name.trim(), active: brand.active, legacyName: previous?.legacyName },
+        action.create,
+      );
+      return {};
+    }
+    case 'catalogVisibility':
+    case 'deleteCatalogItem': {
+      requireAdmin();
+      const list = managedItems(data, action.kind);
+      const index = list.findIndex((entry) => ('code' in entry ? entry.code : entry.id) === action.id);
+      ensure(index !== -1, 'Không tìm thấy mục.', 404);
+      const item = list[index];
+      if (action.type === 'catalogVisibility') {
+        ensure(typeof action.active === 'boolean', 'Trạng thái không hợp lệ.');
+        item.active = action.active;
+        return {};
+      }
+      if (catalogReferences(data)[action.kind].has(action.id)) {
+        item.active = false;
+        return {};
+      }
+      if (
+        action.kind === 'sku' &&
+        'productId' in item &&
+        data.skus.filter((entry) => entry.productId === item.productId).length === 1
+      ) {
+        item.active = false;
+        return {};
+      }
+      if (action.kind === 'product') data.skus = data.skus.filter((entry) => entry.productId !== action.id);
+      list.splice(index, 1);
+      return {};
+    }
+    case 'customerLock': {
+      requireAdmin();
+      const customer = data.profiles.find(
+        (entry) =>
+          entry.id === action.id && entry.role === 'customer' && Object.hasOwn(data.customerLogins, entry.id),
+      );
+      ensure(customer && typeof action.locked === 'boolean', 'Tài khoản khách không hợp lệ.', 404);
+      customer.locked = action.locked;
+      return {};
+    }
+    case 'reviewVisibility': {
+      requireAdmin();
+      const review = data.reviews.find(
+        (entry) => entry.orderId === action.id && entry.productId === action.productId,
+      );
+      ensure(review && typeof action.hidden === 'boolean', 'Không tìm thấy đánh giá.', 404);
+      review.hidden = action.hidden;
+      return {};
+    }
     case 'saveProduct': {
       requireAdmin();
       const p = action.product;
+      const brand =
+        p &&
+        data.brands.find(
+          (entry) => entry.id === (p.brandId ?? (typeof p.brand === 'string' ? brandKey(p.brand) : '')),
+        );
       ensure(
         p &&
           slug(p.id) &&
           text(p.name, 2, 120) &&
-          text(p.brand, 2, 70) &&
+          brand &&
           text(p.size, 1, 50) &&
           text(p.description, 3, 1000) &&
-          categories.some((entry) => entry.id === p.category) &&
+          data.groups.some((entry) => entry.id === p.category) &&
           allowedConcerns(p.concerns) &&
           typeof p.active === 'boolean',
         'Thông tin sản phẩm không hợp lệ.',
@@ -628,7 +834,8 @@ export function perform(
       const product = {
         id: p.id,
         name: p.name,
-        brand: p.brand,
+        brand: brand.name,
+        brandId: brand.id,
         size: p.size,
         description: p.description,
         category: p.category,

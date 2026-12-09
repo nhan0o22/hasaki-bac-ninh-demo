@@ -270,7 +270,7 @@ export function Cart() {
               const product = view.products.find((entry) => entry.id === sku?.productId);
               return (
                 <article className="cart-line" key={line.skuId}>
-                  {product && <img src={image(product.category)} alt="" />}
+                  {product && <img src={image(product.imageKey ?? product.category)} alt="" />}
                   <div className="cart-name">
                     {product ? (
                       <Link to={`/san-pham/${product.id}`}>{product.name}</Link>

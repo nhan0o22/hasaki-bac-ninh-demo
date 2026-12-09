@@ -40,7 +40,13 @@ export async function register(id: string, name: string, password: string) {
 }
 export async function choose(id: string | null) {
   if (memory) {
-    actor = [...sampleProfiles, adminProfile].some((profile) => profile.id === id) ? id! : guestProfile.id;
+    const selected = memory.profiles.find(
+      (profile) =>
+        profile.id === id &&
+        (profile.id === adminProfile.id || Object.hasOwn(memory.customerLogins, profile.id)),
+    );
+    if (selected?.locked) throw new ShopError('Tài khoản đã bị khóa.', 403);
+    actor = selected?.id ?? guestProfile.id;
     return getState();
   }
   return id ? login(id, 'BacNinhDemo26') : api<ShopView>('logout', {});

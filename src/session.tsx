@@ -6,6 +6,7 @@ type Result = { state: ShopView; orderId?: string };
 type Context = {
   view: ShopView;
   busy: boolean;
+  notice?: { message: string; error: boolean };
   dispatch: (action: Action, message?: string) => Promise<Result | undefined>;
   replace: (fn: () => Promise<ShopView>) => Promise<Result | undefined>;
   show: (message: string, error?: boolean) => void;
@@ -73,7 +74,7 @@ export function Session({ children }: { children: ReactNode }) {
       </main>
     );
   return (
-    <context.Provider value={{ view, busy, dispatch, replace, show }}>
+    <context.Provider value={{ view, busy, dispatch, replace, show, notice }}>
       {children}
       {notice && (
         <div className={`toast ${notice.error ? 'bad' : ''}`} role={notice.error ? 'alert' : 'status'}>

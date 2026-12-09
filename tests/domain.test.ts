@@ -65,6 +65,102 @@ test('tạo dữ liệu tám nhóm và xếp hạng khác nhau cho Linh và Minh
   assert.equal(results.rows.length, 3);
 });
 
+test('migration v2 giữ đơn cũ và thao tác quản trị làm đúng theo tham chiếu', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'hbn-v2-'));
+  const file = join(folder, 'legacy.sqlite');
+  let db = openDatabase(file);
+  try {
+    db.apply('demo-001', cart);
+    const { orderId } = db.apply('demo-001', purchase);
+    const historical = structuredClone(db.read().orders[0]);
+    db.db.exec(`DELETE FROM metadata WHERE key='catalog-v2'; DROP TABLE catalog_groups; DROP TABLE brands;
+      UPDATE products SET data=json_remove(data, '$.brandId');`);
+    db.close();
+    db = openDatabase(file);
+    assert.equal(db.read().groups.length, 8);
+    assert.ok(db.read().products.every((item) => item.brandId));
+    assert.deepEqual(db.read().orders[0], historical);
+    assert.throws(
+      () => db.apply('demo-001', { type: 'catalogVisibility', kind: 'group', id: 'face', active: false }),
+      /quản trị/,
+    );
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'sku', id: cart.id });
+    assert.equal(db.read().skus.find((sku) => sku.id === cart.id)?.active, false);
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'product', id: 'face-01' });
+    assert.equal(db.read().products.find((item) => item.id === 'face-01')?.active, false);
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'coupon', id: 'BACNINH10' });
+    assert.equal(db.read().coupons.find((item) => item.code === 'BACNINH10')?.active, false);
+    db.apply('admin-demo', { type: 'catalogVisibility', kind: 'product', id: 'face-01', active: true });
+    assert.ok(db.state('demo-001').products.some((product) => product.id === 'face-01'));
+    assert.deepEqual(db.state('demo-001').orders[0], historical);
+
+    const group = { id: 'bo-thu', name: 'Bộ thử', asset: 'face', active: true } as const;
+    const brand = { id: 'brand-thu', name: 'Nhãn thử', active: true };
+    db.apply('admin-demo', { type: 'saveGroup', group, create: true });
+    db.apply('admin-demo', { type: 'saveBrand', brand, create: true });
+    const product = {
+      ...db.read().products[0],
+      id: 'san-pham-thu',
+      category: group.id,
+      brandId: brand.id,
+      name: 'Hộp thử',
+      formerPrice: undefined,
+    };
+    const sku = { id: 'sku-thu', productId: product.id, name: 'Hộp', price: 120000, stock: 5, active: true };
+    db.apply('admin-demo', { type: 'saveProduct', product, skus: [sku], create: true });
+    db.apply('admin-demo', { type: 'saveBrand', brand: { ...brand, name: 'Nhãn đã sửa' }, create: false });
+    assert.equal(db.state('demo-001').products.find((item) => item.id === product.id)?.brand, 'Nhãn đã sửa');
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'group', id: group.id });
+    assert.ok(!db.state('demo-001').products.some((item) => item.id === product.id));
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'product', id: product.id });
+    assert.ok(!db.read().skus.some((item) => item.id === sku.id));
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'group', id: group.id });
+    db.apply('admin-demo', { type: 'deleteCatalogItem', kind: 'brand', id: brand.id });
+    assert.ok(!db.read().groups.some((item) => item.id === group.id));
+    assert.ok(!db.read().brands.some((item) => item.id === brand.id));
+    assert.deepEqual(db.db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.equal(db.read().orders[0].id, orderId);
+  } finally {
+    db.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('khóa khách thu hồi phiên và khách sửa đánh giá không gỡ ẩn', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const { token } = db.login('demo-001', demoPassword);
+    db.apply('demo-001', cart);
+    const { orderId } = db.apply('demo-001', purchase);
+    for (const status of ['confirmed', 'shipping', 'delivered'] as const) {
+      db.apply('admin-demo', { type: 'status', id: orderId!, status });
+    }
+    const review = {
+      type: 'review',
+      id: orderId!,
+      productId: 'face-01',
+      rating: 5,
+      text: 'Đánh giá thử',
+    } as const;
+    db.apply('demo-001', review);
+    db.apply('admin-demo', { type: 'reviewVisibility', id: orderId!, productId: 'face-01', hidden: true });
+    db.apply('demo-001', { ...review, text: 'Đánh giá đã sửa' });
+    assert.equal(db.state('demo-002').reviews.length, 0);
+    assert.equal(db.state('admin-demo').admin?.reviews[0].hidden, true);
+    db.apply('admin-demo', { type: 'reviewVisibility', id: orderId!, productId: 'face-01', hidden: false });
+    assert.equal(db.state('demo-002').reviews[0].text, 'Đánh giá đã sửa');
+    db.apply('admin-demo', { type: 'customerLock', id: 'demo-001', locked: true });
+    assert.equal(db.actorFor(token), null);
+    assert.throws(() => db.login('demo-001', demoPassword), /bị khóa/);
+    assert.throws(() => db.apply('demo-001', cart), /bị khóa/);
+    db.apply('admin-demo', { type: 'customerLock', id: 'demo-001', locked: false });
+    assert.equal(db.login('demo-001', demoPassword).actor, 'demo-001');
+    assert.equal(db.actorFor(token), null);
+  } finally {
+    db.close();
+  }
+});
+
 test('kiểm SKU, mã hết hạn, thanh toán lỗi, retry, tra cứu và hủy hoàn kho', () => {
   const data = createSeed();
   let sequence = 0;

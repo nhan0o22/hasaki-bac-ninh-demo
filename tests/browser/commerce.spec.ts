@@ -70,6 +70,15 @@ test('bản Pages đổi gợi ý, thử checkout lỗi rồi thành công, tra 
   await expect(page.getByRole('status')).toContainText('Đã lưu đánh giá');
   await page.getByRole('button', { name: 'Gửi yêu cầu đổi trả' }).click();
   await expect(page.getByText(/RT-.*Chờ duyệt/)).toBeVisible();
+  await page.getByRole('link', { name: 'Tài khoản', exact: true }).click();
+  await page.getByRole('button', { name: 'Mở vai trò quản trị demo' }).click();
+  await page.getByRole('link', { name: 'Vào trang quản trị' }).click();
+  await page
+    .getByRole('navigation', { name: 'Chức năng quản trị' })
+    .getByRole('button', { name: 'Đánh giá', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Ẩn đánh giá' }).click();
+  await expect(page.getByRole('button', { name: 'Hiện đánh giá' })).toBeVisible();
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([
     0,
     0,

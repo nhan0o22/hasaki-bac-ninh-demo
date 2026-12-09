@@ -1607,9 +1607,14 @@ footer {
     gap: 6px;
   }
   .nav-links {
-    column-gap: 8px;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    overflow: visible;
   }
   .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 26px;
     font-size: 11px;
   }
   .menu-button {

@@ -65,7 +65,7 @@ test('tạo dữ liệu tám nhóm và xếp hạng khác nhau cho Linh và Minh
   assert.equal(results.rows.length, 3);
 });
 
-test('migration v2 giữ đơn cũ và thao tác quản trị làm đúng theo tham chiếu', () => {
+test('migration giữ đơn cũ, mô tả đã chỉnh sửa và tham chiếu quản trị', () => {
   const folder = mkdtempSync(join(tmpdir(), 'hbn-v2-'));
   const file = join(folder, 'legacy.sqlite');
   let db = openDatabase(file);
@@ -73,12 +73,29 @@ test('migration v2 giữ đơn cũ và thao tác quản trị làm đúng theo t
     db.apply('demo-001', cart);
     const { orderId } = db.apply('demo-001', purchase);
     const historical = structuredClone(db.read().orders[0]);
-    db.db.exec(`DELETE FROM metadata WHERE key='catalog-v2'; DROP TABLE catalog_groups; DROP TABLE brands;
+    db.db
+      .exec(`DELETE FROM metadata WHERE key IN ('catalog-v2', 'content-v3'); DROP TABLE catalog_groups; DROP TABLE brands;
       UPDATE products SET data=json_remove(data, '$.brandId');`);
+    const description = db.db.prepare(
+      `UPDATE products SET data=json_set(data, '$.description', ?) WHERE id=?`,
+    );
+    description.run(
+      'Sữa Rửa Mặt Dịu Nhẹ Rau Má 80 ml thuộc danh mục chăm sóc da mặt. Thông tin và hình ảnh minh họa dùng cho trải nghiệm mua sắm mô phỏng.',
+      'face-01',
+    );
+    description.run('Nội dung đã được người quản trị cập nhật.', 'face-02');
     db.close();
     db = openDatabase(file);
     assert.equal(db.read().groups.length, 8);
     assert.ok(db.read().products.every((item) => item.brandId));
+    assert.equal(
+      db.read().products.find((item) => item.id === 'face-01')?.description,
+      'Chăm sóc da mặt · Quy cách 80 ml.',
+    );
+    assert.equal(
+      db.read().products.find((item) => item.id === 'face-02')?.description,
+      'Nội dung đã được người quản trị cập nhật.',
+    );
     assert.deepEqual(db.read().orders[0], historical);
     assert.throws(
       () => db.apply('demo-001', { type: 'catalogVisibility', kind: 'group', id: 'face', active: false }),

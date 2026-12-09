@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { initialGroups, legacyBrands, type Profile } from '../shared/catalog';
+import { categoryName, initialGroups, legacyBrands, type Profile } from '../shared/catalog';
 import {
   createSeed,
   lookupOrder,
@@ -12,7 +12,7 @@ import {
   type Action,
   type ShopData,
 } from '../shared/commerce';
-import { day, seedEnd } from '../shared/seed';
+import { day, seedEnd, seedProducts } from '../shared/seed';
 
 const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 export const demoPassword = 'BacNinhDemo26';
@@ -166,6 +166,7 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
         add.run(user, user, hashPassword(demoPassword));
       metadata.run('seed-v1');
       metadata.run('catalog-v2');
+      metadata.run('content-v3');
     } else if (!db.prepare("SELECT 1 FROM metadata WHERE key='catalog-v2'").get()) {
       const before = read();
       const brands = legacyBrands(before.products);
@@ -180,6 +181,16 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
         before,
       );
       metadata.run('catalog-v2');
+    }
+    if (!db.prepare("SELECT 1 FROM metadata WHERE key='content-v3'").get()) {
+      const update = db.prepare(
+        `UPDATE products SET data=json_set(data, '$.description', ?) WHERE id=? AND json_extract(data, '$.description')=?`,
+      );
+      for (const seed of seedProducts) {
+        const original = `${seed.name} ${seed.size} thuộc danh mục ${categoryName(seed.category).toLowerCase()}. Thông tin và hình ảnh minh họa dùng cho trải nghiệm mua sắm mô phỏng.`;
+        update.run(seed.description, seed.id, original);
+      }
+      metadata.run('content-v3');
     }
   });
 

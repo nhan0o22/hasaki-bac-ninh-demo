@@ -2,9 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowRight,
   BadgeCheck,
-  BarChart3,
   Brush,
-  ChevronDown,
   ChevronRight,
   Droplets,
   Flower2,
@@ -27,18 +25,9 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
-import {
-  Link,
-  NavLink,
-  Route,
-  Routes,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { categories, categoryName, money, normalizeSearch, type Product } from '../shared/catalog';
-import { choose, image } from './data';
+import { image, isPages } from './data';
 import { useShop } from './session';
 import { Account, Cart, CheckoutPage, Lookup, Orders, Study, Support } from './pages';
 import { Admin } from './admin';
@@ -58,8 +47,7 @@ function groupIcon(asset: string) {
   return icon ? icons[icon] : Tag;
 }
 const links = [
-  ['/uu-dai', 'HASAKI DEALS'],
-  ['/san-pham?giam=1', 'HOT DEALS'],
+  ['/uu-dai', 'ƯU ĐÃI'],
   ['/thuong-hieu', 'THƯƠNG HIỆU'],
   ['/san-pham?sap=latest', 'HÀNG MỚI VỀ'],
   ['/san-pham?sap=popular', 'BÁN CHẠY'],
@@ -119,15 +107,13 @@ export function App() {
       <footer>
         <div className="shell footer-grid">
           <div>
-            <strong className="footer-brand">
-              HASAKI<span>.VN</span> <small>DEMO</small>
-            </strong>
-            <p>Dự án học tập, không liên kết với Hasaki.</p>
+            <strong className="footer-brand">Hasaki – Bắc Ninh</strong>
+            <p>Website mô phỏng phục vụ nghiên cứu hệ thống gợi ý.</p>
           </div>
           <div>
             <strong>Mua sắm</strong>
             <Link to="/san-pham">Danh mục sản phẩm</Link>
-            <Link to="/uu-dai">Ưu đãi mô phỏng</Link>
+            <Link to="/uu-dai">Ưu đãi</Link>
           </div>
           <div>
             <strong>Hỗ trợ</strong>
@@ -137,7 +123,7 @@ export function App() {
           <div>
             <strong>Đề tài</strong>
             <Link to="/nghien-cuu">Đánh giá hệ thống gợi ý</Link>
-            <Link to="/tai-khoan">Chọn hồ sơ thử</Link>
+            <Link to="/tai-khoan">Hồ sơ cá nhân hóa</Link>
           </div>
         </div>
       </footer>
@@ -159,26 +145,20 @@ function Header() {
   }
   return (
     <header>
-      <div className="promo-strip">
+      <div className="research-strip">
         <div className="shell">
-          <Link to="/uu-dai">
-            <b>12.12</b> <strong>ƯU ĐÃI MỸ PHẨM BẮC NINH</strong>
-            <span>KHÁM PHÁ FLASH DEALS</span>
-          </Link>
-          <p>DỰ ÁN HỌC TẬP · KHÔNG LIÊN KẾT VỚI HASAKI</p>
+          <p>Dự án nghiên cứu độc lập · Không liên kết với Hasaki</p>
         </div>
       </div>
       <div className="header-main">
         <div className="shell header-grid">
-          <Link to="/" className="logo" aria-label="Hasaki demo, trang chủ">
+          <Link to="/" className="logo" aria-label="Hasaki Bắc Ninh, trang chủ">
             <span className="logo-symbol">
               <Flower2 size={29} />
             </span>
             <span>
-              <b>
-                HASAKI<small>.VN</small>
-              </b>
-              <i>BẮC NINH · DEMO</i>
+              <b>HASAKI</b>
+              <i>BẮC NINH</i>
             </span>
           </Link>
           <div className="search-area">
@@ -194,7 +174,7 @@ function Header() {
                 aria-label="Tìm sản phẩm"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Tìm sản phẩm, thương hiệu bạn muốn…"
+                placeholder="Tìm sản phẩm hoặc thương hiệu"
                 maxLength={100}
               />
               <button aria-label="Tìm kiếm">
@@ -206,9 +186,9 @@ function Header() {
             <Link to="/tai-khoan" aria-label="Tài khoản">
               <UserCircle />
               <span>
-                {view.profile?.name ?? 'Đăng nhập / Đăng ký'}
-                <br />
-                Tài khoản
+                {view.profile?.role === 'admin'
+                  ? 'Quản trị viên'
+                  : (view.profile?.name ?? (isPages ? 'Tài khoản' : 'Đăng nhập'))}
               </span>
             </Link>
             <Link className="optional" to="/ho-tro#kho" aria-label="Khu vực phục vụ">
@@ -281,7 +261,7 @@ function Header() {
             {view.admin && <Link to="/quan-tri">QUẢN TRỊ</Link>}
           </div>
           <Link className="province" to="/ho-tro#kho">
-            <MapPin size={15} /> Kho mô phỏng Bắc Ninh
+            <MapPin size={15} /> Khu vực Bắc Ninh
           </Link>
         </div>
       </nav>
@@ -290,19 +270,18 @@ function Header() {
 }
 
 function Home() {
-  const { view, replace, busy } = useShop();
+  const { view } = useShop();
   const [slide, setSlide] = useState(0);
   const face = view.groups.find((group) => group.id === 'face');
   const makeup = view.groups.find((group) => group.id === 'makeup');
   const banners = [
-    { top: '12.12', title: 'Thêm lựa chọn làm đẹp', detail: 'Khám phá ưu đãi mô phỏng', path: '/uu-dai' },
+    { title: 'Mỹ phẩm và chăm sóc cá nhân', detail: 'Xem danh mục sản phẩm', path: '/san-pham' },
     {
-      top: 'DƯỠNG DA',
       title: 'Chăm da theo nhu cầu',
       detail: face ? `Xem ${face.name.toLowerCase()}` : 'Xem sản phẩm',
       path: face ? '/danh-muc/face' : '/san-pham',
     },
-    { top: 'BẮC NINH', title: 'Gợi ý dành riêng cho bạn', detail: 'Chọn hồ sơ mẫu', path: '/tai-khoan' },
+    { title: 'Gợi ý dành riêng cho bạn', detail: 'Hồ sơ cá nhân hóa', path: '/tai-khoan' },
   ];
   const current = banners[slide];
   const featured = view.groups
@@ -315,10 +294,14 @@ function Home() {
     <>
       <div className="home-head">
         <div className="shell">
-          <section className="hero-row" aria-label="Ưu đãi nổi bật">
-            <div className={`hero-panel slide-${slide}`} style={{ backgroundImage: `url(${image('hero')})` }}>
+          <section className="hero-row" aria-label="Khám phá sản phẩm">
+            <div
+              className="hero-panel"
+              style={{
+                backgroundImage: `linear-gradient(90deg, #183e31d9, #183e3100 72%), url(${image('hero-editorial')})`,
+              }}
+            >
               <div className="hero-text">
-                <span>{current.top}</span>
                 <h1>{current.title}</h1>
                 <Link to={current.path}>
                   {current.detail}
@@ -330,7 +313,7 @@ function Home() {
                   <button
                     type="button"
                     aria-pressed={i === slide}
-                    key={banner.top}
+                    key={banner.title}
                     onClick={() => setSlide(i)}
                     aria-label={`Banner ${i + 1}`}
                   />
@@ -347,7 +330,7 @@ function Home() {
               </Link>
               <Link className="side-banner makeup" to={makeup ? '/danh-muc/makeup' : '/uu-dai'}>
                 <div>
-                  <strong>{makeup ? makeup.name.toUpperCase() : 'ƯU ĐÃI MÔ PHỎNG'}</strong>
+                  <strong>{makeup ? makeup.name.toUpperCase() : 'ƯU ĐÃI'}</strong>
                   <span>Xem sản phẩm</span>
                 </div>
                 <img src={image(makeup?.asset ?? 'makeup')} alt="" />
@@ -377,7 +360,7 @@ function Home() {
         <section className="flash">
           <div className="section-head">
             <h2>
-              <Zap size={23} fill="currentColor" /> Flash deals
+              <Zap size={21} /> Ưu đãi nổi bật
             </h2>
             <Link to="/uu-dai">
               Xem tất cả <ChevronRight size={15} />
@@ -391,28 +374,13 @@ function Home() {
               <h2>Gợi ý cho bạn{view.profile?.role === 'customer' ? ` · ${view.profile.name}` : ''}</h2>
               <p>
                 {view.profile?.role === 'customer'
-                  ? 'Đề xuất theo sở thích và hành vi của hồ sơ mẫu.'
-                  : 'Chọn hồ sơ để so sánh gợi ý cá nhân hóa.'}
+                  ? 'Dựa trên sở thích và tương tác của bạn.'
+                  : 'Theo xu hướng mua sắm.'}
               </p>
             </div>
-            <div className="row">
-              <button
-                className="button outline small"
-                aria-pressed={view.profile?.id === 'demo-001'}
-                disabled={busy}
-                onClick={() => replace(() => choose('demo-001'))}
-              >
-                Linh · Da dầu
-              </button>
-              <button
-                className="button outline small"
-                aria-pressed={view.profile?.id === 'demo-002'}
-                disabled={busy}
-                onClick={() => replace(() => choose('demo-002'))}
-              >
-                Minh · Da khô
-              </button>
-            </div>
+            <Link to="/tai-khoan">
+              Hồ sơ cá nhân hóa <ChevronRight size={15} />
+            </Link>
           </div>
           <Grid
             products={view.suggestions.slice(0, 6).map((entry) => entry.product)}
@@ -588,17 +556,11 @@ function Catalog({ deals = false }: { deals?: boolean }) {
     if (key === 'trang') window.scrollTo(0, 0);
   }
   return (
-    <Page
-      title={
-        deals
-          ? 'Hasaki Deals · Ưu đãi mô phỏng'
-          : (category?.name ?? (q ? `Kết quả cho “${q}”` : 'Tất cả sản phẩm'))
-      }
-    >
+    <Page title={deals ? 'Ưu đãi' : (category?.name ?? (q ? `Kết quả cho “${q}”` : 'Tất cả sản phẩm'))}>
       {deals && (
         <div className="deal-info">
           <Gift size={21} />
-          <span>Mã ưu đãi mẫu</span>
+          <span>Mã ưu đãi</span>
           {view.coupons.map((coupon) => (
             <strong key={coupon.code}>
               {coupon.code} · giảm {coupon.percent}% từ {money(coupon.minimum)}
@@ -874,7 +836,7 @@ function Detail() {
             </div>
             {product.formerPrice && (
               <Link to="/uu-dai" className="deal-strip">
-                <Zap size={19} fill="currentColor" /> FLASH DEAL MÔ PHỎNG <ChevronRight size={18} />
+                <Zap size={19} /> Ưu đãi đang áp dụng <ChevronRight size={18} />
               </Link>
             )}
             <div className="detail-price">
@@ -882,9 +844,6 @@ function Detail() {
               {product.formerPrice && product.formerPrice > (sku?.price ?? product.price) && (
                 <del>{money(product.formerPrice)}</del>
               )}
-            </div>
-            <div className="deal-note">
-              <Gift size={19} /> Có thể áp mã ưu đãi mẫu tại giỏ hàng
             </div>
             <fieldset>
               <legend>Biến thể</legend>
@@ -908,7 +867,7 @@ function Detail() {
             </fieldset>
             <p className="stock">
               <MapPin size={16} />{' '}
-              {sku?.stock ? `${sku.stock} còn tại kho mô phỏng Bắc Ninh` : 'Biến thể đang hết hàng'}
+              {sku?.stock ? `Còn ${sku.stock} tại kho Bắc Ninh` : 'Biến thể đang hết hàng'}
             </p>
             <div className="row">
               <Quantity value={quantity} max={Math.max(max, 1)} min={1} onChange={setQuantity} />
@@ -930,7 +889,7 @@ function Detail() {
             <ShieldCheck /> Thanh toán mô phỏng qua COD hoặc trực tuyến
           </p>
           <p>
-            <BadgeCheck /> Đổi trả trong 30 ngày theo điều kiện demo
+            <BadgeCheck /> Đổi trả trong 30 ngày
           </p>
           <Link to="/ho-tro">
             Xem hỗ trợ <ArrowRight size={14} />

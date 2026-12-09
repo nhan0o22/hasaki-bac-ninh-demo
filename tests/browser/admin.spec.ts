@@ -4,7 +4,7 @@ test('quản trị có tổng quan và quản lý danh mục, thương hiệu, s
   await page.goto('#/quan-tri');
   await expect(page.getByRole('link', { name: 'Mở tài khoản' })).toBeVisible();
   await page.getByRole('link', { name: 'Mở tài khoản' }).click();
-  await page.getByRole('button', { name: 'Mở vai trò quản trị demo' }).click();
+  await page.getByRole('button', { name: 'Chuyển sang quản trị' }).click();
   await page.getByRole('link', { name: 'Vào trang quản trị' }).click();
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

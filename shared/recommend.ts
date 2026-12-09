@@ -52,7 +52,7 @@ export function rankProducts(
         return {
           product,
           score: pop,
-          reason: purchased ? 'Phổ biến trong lịch sử mua mô phỏng' : 'Sản phẩm còn hàng tại kho mô phỏng',
+          reason: purchased ? 'Được mua thường xuyên' : 'Còn hàng tại kho Bắc Ninh',
         };
       }
       if (strategy === 'content')
@@ -61,7 +61,7 @@ export function rankProducts(
           score: content,
           reason: interest.length
             ? `Phù hợp nhu cầu ${interest.join(', ').toLowerCase()}`
-            : 'Sản phẩm còn hàng để khám phá',
+            : 'Còn hàng tại kho Bắc Ninh',
         };
       const score = 0.5 * content + 0.3 * behavior + 0.2 * pop;
       const reason = interest.length
@@ -69,8 +69,8 @@ export function rankProducts(
         : behavior > 0
           ? 'Liên quan đến sản phẩm bạn đã tương tác'
           : purchased
-            ? 'Phổ biến trong lịch sử mua mô phỏng'
-            : 'Sản phẩm còn hàng để khám phá';
+            ? 'Được mua thường xuyên'
+            : 'Còn hàng tại kho Bắc Ninh';
       return { product, score, reason };
     })
     .sort((a, b) => b.score - a.score || a.product.id.localeCompare(b.product.id))

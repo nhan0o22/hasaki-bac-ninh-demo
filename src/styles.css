@@ -91,49 +91,21 @@ ul {
   width: min(100% - 48px, 1336px);
   margin-inline: auto;
 }
-.promo-strip {
-  color: #fff8da;
-  background: linear-gradient(90deg, #a00005, #c51e1c 45%, #9f0006);
+.research-strip {
+  color: #23483b;
+  background: #e7f0eb;
 }
-.promo-strip .shell {
-  min-height: 48px;
+.research-strip .shell {
+  min-height: 32px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 15px;
+  justify-content: center;
 }
-.promo-strip a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: white;
-  font-weight: 800;
-}
-.promo-strip a b {
-  font-size: 28px;
-  letter-spacing: -0.06em;
-  text-shadow: 1px 2px #731011;
-}
-.promo-strip a strong {
-  color: #fff4af;
-  font-size: 21px;
-}
-.promo-strip a span {
-  padding: 4px 10px;
-  border-radius: 5px;
-  background: #eaf5b1;
-  color: #21623f;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.promo-strip p {
-  border: 1px solid #fff09c82;
-  border-radius: 16px;
-  padding: 4px 11px;
-  font-size: 11px;
+.research-strip p {
   margin: 0;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  padding: 4px 0;
+  font-size: 12px;
+  text-align: center;
 }
 .header-main {
   background: var(--green);
@@ -166,10 +138,6 @@ ul {
   font-size: 27px;
   letter-spacing: 0.06em;
   line-height: 1;
-}
-.logo b small {
-  font-size: 13px;
-  letter-spacing: 0.02em;
 }
 .logo i {
   font-size: 9px;
@@ -343,20 +311,14 @@ ul {
 }
 .hero-panel {
   height: clamp(205px, 18.7vw, 258px);
-  background-color: #ad080b;
+  background-color: #245c4a;
   background-size: cover;
-  background-position: center;
+  background-position:
+    center,
+    right center;
   position: relative;
   display: flex;
   align-items: center;
-}
-.hero-panel.slide-1 {
-  background-color: #165842;
-  background-blend-mode: luminosity;
-}
-.hero-panel.slide-2 {
-  background-color: #9b5a14;
-  background-blend-mode: luminosity;
 }
 .hero-text {
   width: 52%;
@@ -364,25 +326,11 @@ ul {
   color: white;
   position: relative;
 }
-.hero-text > span {
-  font-size: clamp(34px, 5.4vw, 78px);
-  line-height: 1;
-  display: block;
-  color: #fff9d8;
-  font-weight: 900;
-  text-shadow: 1px 3px #5e161a;
-  letter-spacing: -0.055em;
-}
 .hero-text h1 {
-  display: inline-block;
-  margin: 4px 0 10px;
-  max-width: 330px;
-  font-weight: 800;
-  padding: 4px 9px;
-  background: #168549;
-  border-radius: 5px;
-  outline: 2px solid #e8d87c;
-  font-size: clamp(17px, 2.1vw, 30px);
+  margin: 0 0 16px;
+  max-width: 360px;
+  font-weight: 750;
+  font-size: clamp(22px, 3vw, 42px);
 }
 .hero-text a {
   display: flex;
@@ -495,7 +443,8 @@ ul {
   padding-block: 20px 34px;
 }
 .flash {
-  background: #ff8f4c;
+  background: #fff;
+  border: 1px solid #dfebe4;
   border-radius: 18px;
   padding: 16px 20px 20px;
 }
@@ -524,12 +473,11 @@ ul {
 }
 .flash .section-head h2,
 .flash .section-head a {
-  color: #47210a;
+  color: var(--dark);
 }
 .flash .section-head h2 {
-  color: #321506;
-  font-size: 25px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 750;
 }
 .section-head p {
   color: var(--muted);
@@ -569,7 +517,7 @@ ul {
   object-fit: contain;
 }
 .flash-media {
-  background: linear-gradient(165deg, #ee2223, #a90006);
+  background: #f3f8f5;
 }
 .flash-media img {
   mix-blend-mode: normal;
@@ -989,19 +937,6 @@ input[type='radio'] {
 }
 .detail-price del {
   font-size: 15px;
-}
-.deal-note {
-  padding: 10px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: #fff8ec;
-  border: 1px solid #f2d9ad;
-  border-radius: 6px;
-  margin-bottom: 13px;
-}
-.deal-note svg {
-  color: var(--orange);
 }
 fieldset {
   padding: 9px;
@@ -1555,12 +1490,7 @@ footer {
   font-size: 14px;
 }
 .footer-brand {
-  font-size: 21px;
-  letter-spacing: 0.08em;
-}
-.footer-brand span,
-.footer-brand small {
-  font-size: 11px;
+  font-size: 17px;
 }
 @media (max-width: 1120px) {
   .header-grid {
@@ -1614,16 +1544,11 @@ footer {
   .shell {
     width: calc(100% - 20px);
   }
-  .promo-strip .shell {
-    min-height: 27px;
-    justify-content: center;
+  .research-strip .shell {
+    min-height: 26px;
   }
-  .promo-strip .shell a {
-    display: none;
-  }
-  .promo-strip p {
-    border: 0;
-    padding: 3px 0;
+  .research-strip p {
+    font-size: 11px;
   }
   .header-grid {
     grid-template-columns: minmax(80px, auto) minmax(0, 1fr) max-content;
@@ -1643,9 +1568,6 @@ footer {
   }
   .logo b {
     font-size: 13px;
-  }
-  .logo b small {
-    display: none;
   }
   .logo i {
     font-size: 6px;
@@ -1716,16 +1638,12 @@ footer {
     padding-left: 5%;
   }
   .hero-text h1 {
-    font-size: 15px;
-    margin: 4px 0 5px;
-    padding: 2px 4px;
+    font-size: clamp(16px, 4.5vw, 23px);
+    margin: 0 0 9px;
   }
   .hero-text a {
     font-size: 9px;
     padding: 3px 5px;
-  }
-  .hero-text > span {
-    font-size: 34px;
   }
   .side-banners {
     display: none;

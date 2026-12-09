@@ -80,7 +80,7 @@ export const seedProducts: Product[] = categories.flatMap((category, group) =>
           concerns[(i * 3 + group + 2) % concerns.length],
         ]),
       ],
-      description: `${name} ${size} thuộc danh mục ${category.name.toLowerCase()}. Thông tin và hình ảnh minh họa dùng cho trải nghiệm mua sắm mô phỏng.`,
+      description: `${category.name} · Quy cách ${size}.`,
       stock: i === 19 ? 0 : 10 + ((i * 7 + group * 11) % 63),
       active: true,
       createdAt: Date.UTC(2026, 0, 1 + i + group),

@@ -97,7 +97,7 @@ export function Admin() {
     return (
       <Page title="Quản trị cửa hàng">
         <Empty>
-          <p>Chọn vai trò quản trị demo hoặc đăng nhập tài khoản quản trị trên máy.</p>
+          <p>Truy cập bằng tài khoản hoặc vai trò quản trị viên.</p>
           <Link className="button" to="/tai-khoan">
             Mở tài khoản
           </Link>
@@ -201,10 +201,7 @@ export function Admin() {
   }
   const findOrder = (id: string) => view.orders.find((order) => order.id === id);
   return (
-    <Page
-      title="Quản trị cửa hàng Bắc Ninh"
-      intro="Quản lý SKU, tồn kho, đơn hàng và yêu cầu của cửa hàng mô phỏng."
-    >
+    <Page title="Quản trị cửa hàng Bắc Ninh">
       <div className="admin-shell">
         <nav className="plain admin-nav" aria-label="Chức năng quản trị">
           <button aria-pressed={tab === 'overview'} onClick={() => open('overview')}>

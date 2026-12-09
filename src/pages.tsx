@@ -82,7 +82,7 @@ export function Account() {
     <Page title="Tài khoản và cá nhân hóa">
       <div className="split">
         <section className="plain">
-          <h2>Chọn hồ sơ mẫu</h2>
+          <h2>Hồ sơ cá nhân hóa</h2>
           <div className="personas">
             {sampleProfiles.map((profile) => (
               <button
@@ -100,13 +100,13 @@ export function Account() {
               </button>
             ))}
           </div>
-          {isPages && (
+          {isPages && view.profile?.role !== 'admin' && (
             <button
               className="button outline small"
               disabled={busy}
               onClick={() => replace(() => choose('admin-demo'))}
             >
-              Mở vai trò quản trị demo
+              Chuyển sang quản trị
             </button>
           )}
           {view.profile && (
@@ -123,7 +123,7 @@ export function Account() {
         <section className="plain">
           {view.profile?.role === 'admin' ? (
             <>
-              <h2>Quản trị demo</h2>
+              <h2>Quản trị cửa hàng</h2>
               <p>Quản lý sản phẩm, đơn hàng và yêu cầu hỗ trợ.</p>
               <Link className="button" to="/quan-tri">
                 Vào trang quản trị
@@ -149,18 +149,16 @@ export function Account() {
           ) : isPages ? (
             <>
               <h2>Khách vãng lai</h2>
-              <p>
-                Bạn có thể mua thử bằng hồ sơ có sẵn hoặc tiếp tục với vai trò khách. Phiên dùng thử kết thúc
-                khi tải lại trang.
-              </p>
+              <p>Gợi ý cho khách vãng lai dựa trên độ phổ biến của sản phẩm.</p>
             </>
           ) : (
             <>
-              <h2>{creating ? 'Đăng ký tài khoản mẫu' : 'Đăng nhập bản local'}</h2>
+              <h2>{creating ? 'Đăng ký tài khoản' : 'Đăng nhập'}</h2>
+              <p className="muted">Sử dụng thông tin mẫu cho bản mô phỏng.</p>
               <form onSubmit={submit} className="fields">
                 {creating && (
                   <label>
-                    Biệt danh mẫu
+                    Biệt danh
                     <input name="name" minLength={2} maxLength={50} required />
                   </label>
                 )}
@@ -169,7 +167,7 @@ export function Account() {
                   <input name="id" autoComplete="username" minLength={3} maxLength={32} required />
                 </label>
                 <label>
-                  Mật khẩu mẫu
+                  Mật khẩu
                   <input
                     name="password"
                     type="password"
@@ -218,7 +216,7 @@ function Totals({ totals }: { totals: Quote }) {
         <dd>−{money(totals.discount)}</dd>
       </div>
       <div className="total">
-        <dt>Tổng thanh toán mẫu</dt>
+        <dt>Tổng thanh toán</dt>
         <dd>{money(totals.total)}</dd>
       </div>
     </dl>
@@ -364,6 +362,7 @@ export function CheckoutPage() {
   const [outcome, setOutcome] = useState<'success' | 'fail'>('success');
   const key = useRef('');
   const coupon = params.get('ma') ?? '';
+  const testingPayment = params.get('kiem-thu') === '1';
   let totals: Quote | undefined;
   let error = '';
   try {
@@ -382,21 +381,18 @@ export function CheckoutPage() {
       shipping: method,
       payment,
       coupon,
-      outcome,
+      outcome: testingPayment ? outcome : 'success',
     });
     if (result?.orderId) navigate(`/don-hang/${result.orderId}`, { state: { confirmed: true } });
   }
   return (
-    <Page
-      title="Thanh toán mô phỏng"
-      intro="Dùng thông tin nhận hàng có sẵn. Đơn mẫu không phát sinh thu tiền hoặc giao hàng."
-    >
+    <Page title="Thanh toán" intro="Giao dịch mô phỏng, không thu tiền hoặc giao hàng.">
       {view.cart.length ? (
         <form onSubmit={place} className="cart-layout">
           <section className="plain fields">
             <h2>Thông tin nhận hàng</h2>
             <label>
-              Người nhận mẫu
+              Người nhận
               <select value={recipient} onChange={(event) => setRecipient(event.target.value)}>
                 {sampleRecipients.map((value) => (
                   <option key={value}>{value}</option>
@@ -434,7 +430,7 @@ export function CheckoutPage() {
                   checked={payment === 'cod'}
                   onChange={() => setPayment('cod')}
                 />
-                COD mô phỏng
+                Thanh toán khi nhận hàng
               </label>
               <label className="check">
                 <input
@@ -443,12 +439,12 @@ export function CheckoutPage() {
                   checked={payment === 'online'}
                   onChange={() => setPayment('online')}
                 />
-                Trực tuyến mô phỏng
+                Thanh toán trực tuyến
               </label>
             </fieldset>
-            {payment === 'online' && (
+            {testingPayment && payment === 'online' && (
               <label>
-                Kết quả cổng mô phỏng
+                Kết quả giao dịch
                 <select
                   value={outcome}
                   onChange={(event) => setOutcome(event.target.value as 'success' | 'fail')}
@@ -473,7 +469,7 @@ export function CheckoutPage() {
             )}
             {totals && <Totals totals={totals} />}
             <button className="button orange full" disabled={busy || !totals}>
-              Đặt hàng mô phỏng
+              Đặt hàng
             </button>
             <Link className="text spaced" to="/gio-hang">
               Quay lại giỏ hàng
@@ -506,10 +502,10 @@ export function Timeline({ history }: { history: Order['history'] }) {
 }
 const paymentLabel = {
   awaiting_cod: 'Chờ thu COD',
-  paid: 'Đã thanh toán mô phỏng',
+  paid: 'Đã thanh toán',
   void: 'Đã hủy giao dịch',
   partial_refund: 'Đã hoàn một phần',
-  refunded: 'Đã hoàn tiền mô phỏng',
+  refunded: 'Đã hoàn tiền',
 };
 
 export function Orders() {
@@ -554,7 +550,10 @@ export function Orders() {
   const transaction = view.payments.find((entry) => entry.orderId === order.id);
   const returns = view.returns.filter((entry) => entry.orderId === order.id);
   return (
-    <Page title={location.state?.confirmed ? 'Đặt hàng mô phỏng thành công' : `Đơn hàng ${order.id}`}>
+    <Page
+      title={location.state?.confirmed ? 'Đặt hàng thành công' : `Đơn hàng ${order.id}`}
+      intro="Đơn hàng trong hệ thống mô phỏng."
+    >
       <div className="split">
         <section className="plain">
           <div className="section-head">
@@ -771,7 +770,7 @@ function ReviewForm({ order }: { order: Order }) {
         </label>
         {isPages ? (
           <label>
-            Nhận xét mẫu
+            Nhận xét
             <select name="text">
               <option>Sản phẩm giống mô tả.</option>
               <option>Đóng gói cẩn thận.</option>
@@ -780,7 +779,7 @@ function ReviewForm({ order }: { order: Order }) {
           </label>
         ) : (
           <label>
-            Nhận xét mẫu
+            Nhận xét
             <textarea name="text" minLength={3} maxLength={500} required />
           </label>
         )}
@@ -812,7 +811,7 @@ export function Lookup() {
     }
   }
   return (
-    <Page title="Tra cứu đơn hàng" intro="Dùng mã đơn và mã bảo mật hiển thị sau khi đặt hàng mô phỏng.">
+    <Page title="Tra cứu đơn hàng" intro="Nhập mã đơn và mã bảo mật hiển thị sau khi đặt hàng.">
       <div className="split">
         <section className="plain">
           <form className="fields" onSubmit={submit}>
@@ -881,7 +880,7 @@ export function Support() {
         </section>
         <section className="plain" id="kho">
           <h2>
-            <MapPin size={19} /> Khu vực giao mô phỏng tại Bắc Ninh
+            <MapPin size={19} /> Khu vực giao hàng tại Bắc Ninh
           </h2>
           <ul>
             {mockLocations.map((destination) => (
@@ -889,7 +888,7 @@ export function Support() {
             ))}
           </ul>
           <p>
-            <Truck size={19} /> Giao tiêu chuẩn hoặc giao nhanh trong phiên mô phỏng.
+            <Truck size={19} /> Giao tiêu chuẩn hoặc giao nhanh.
           </p>
         </section>
       </div>
@@ -920,8 +919,8 @@ export function Study() {
       <section className="plain">
         <h2>Hiệu quả trên dữ liệu mô phỏng</h2>
         <p>
-          Chia theo thời gian. {result.trainingCount.toLocaleString('vi-VN')} sự kiện trước mốc dùng để xếp
-          hạng. Lượt mua trong {result.testCount.toLocaleString('vi-VN')} sự kiện sau mốc dùng để đối chiếu.
+          {result.trainingCount.toLocaleString('vi-VN')} sự kiện trước mốc thời gian được dùng để xếp hạng.
+          Lượt mua trong {result.testCount.toLocaleString('vi-VN')} sự kiện sau mốc làm căn cứ đánh giá.
         </p>
         <div className="table-wrap">
           <table>
@@ -944,8 +943,8 @@ export function Study() {
           </table>
         </div>
         <p className="muted spaced">
-          Recall@10 đo tỷ lệ mục đã mua lọt vào 10 gợi ý. NDCG@10 ưu tiên mục liên quan ở vị trí cao. Kết quả
-          này chỉ phản ánh dữ liệu mô phỏng.
+          Recall@10 đo tỷ lệ sản phẩm đã mua xuất hiện trong 10 gợi ý. NDCG@10 đánh giá thứ tự của các sản
+          phẩm liên quan, với trọng số cao hơn cho vị trí đầu. Kết quả chỉ phản ánh dữ liệu mô phỏng.
         </p>
       </section>
       <section className="plain section-space">
@@ -955,7 +954,7 @@ export function Study() {
           Hệ thống lọc sản phẩm hết hàng trước khi xếp hạng.
         </p>
         <Link className="button" to="/tai-khoan">
-          <CircleCheck size={18} /> Thử hai hồ sơ mẫu
+          <CircleCheck size={18} /> Hồ sơ cá nhân hóa
         </Link>
       </section>
     </Page>

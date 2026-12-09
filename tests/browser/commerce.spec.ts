@@ -12,14 +12,18 @@ test('bản Pages đổi gợi ý, thử checkout lỗi rồi thành công, tra 
     if (request.method() !== 'GET' || !request.url().startsWith(expected.href)) network.push(request.url());
   });
   await page.goto('');
-  await expect(page.getByRole('heading', { name: 'Flash deals' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ưu đãi nổi bật' })).toBeVisible();
   const cards = page.locator('.recommend [data-product]');
-  await page.getByRole('button', { name: 'Linh · Da dầu' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Hồ sơ cá nhân hóa', exact: true }).click();
+  await page.getByRole('button', { name: /Linh/ }).click();
+  await page.getByRole('link', { name: 'Xem gợi ý' }).click();
   await expect(page.getByRole('heading', { name: 'Gợi ý cho bạn · Linh' })).toBeVisible();
   const lin = await cards.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute('data-product')),
   );
-  await page.getByRole('button', { name: 'Minh · Da khô' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Hồ sơ cá nhân hóa', exact: true }).click();
+  await page.getByRole('button', { name: /Minh/ }).click();
+  await page.getByRole('link', { name: 'Xem gợi ý' }).click();
   await expect(page.getByRole('heading', { name: 'Gợi ý cho bạn · Minh' })).toBeVisible();
   const minh = await cards.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute('data-product')),
@@ -40,14 +44,17 @@ test('bản Pages đổi gợi ý, thử checkout lỗi rồi thành công, tra 
   await page.getByRole('button', { name: 'Áp dụng' }).click();
   await expect(page.getByRole('button', { name: 'Bỏ mã BACNINH10' })).toBeVisible();
   await page.getByRole('button', { name: 'Tiến hành đặt hàng' }).click();
-  await page.getByRole('radio', { name: 'Trực tuyến mô phỏng' }).check();
-  await page.getByLabel('Kết quả cổng mô phỏng').selectOption('fail');
-  await page.getByRole('button', { name: 'Đặt hàng mô phỏng' }).click();
+  await page.getByRole('radio', { name: 'Thanh toán trực tuyến' }).check();
+  await expect(page.getByRole('combobox', { name: 'Kết quả giao dịch' })).toHaveCount(0);
+  await page.goto(`${baseURL}#/thanh-toan?ma=BACNINH10&kiem-thu=1`);
+  await page.getByRole('radio', { name: 'Thanh toán trực tuyến' }).check();
+  await page.getByRole('combobox', { name: 'Kết quả giao dịch' }).selectOption('fail');
+  await page.getByRole('button', { name: 'Đặt hàng', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Thanh toán mô phỏng thất bại');
   await expect(page.getByRole('link', { name: 'Giỏ hàng (2)' })).toBeVisible();
-  await page.getByLabel('Kết quả cổng mô phỏng').selectOption('success');
-  await page.getByRole('button', { name: 'Đặt hàng mô phỏng' }).click();
-  await expect(page.getByRole('heading', { name: 'Đặt hàng mô phỏng thành công' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Kết quả giao dịch' }).selectOption('success');
+  await page.getByRole('button', { name: 'Đặt hàng', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Đặt hàng thành công' })).toBeVisible();
   const id = await page.getByRole('heading', { name: /^Đơn BN-/ }).textContent();
   const lookup = await page.locator('.mono').textContent();
   await page.getByRole('main').getByRole('link', { name: 'Tra cứu đơn', exact: true }).click();
@@ -57,7 +64,7 @@ test('bản Pages đổi gợi ý, thử checkout lỗi rồi thành công, tra 
     'Chờ xác nhận',
   );
   await page.getByRole('link', { name: 'Tài khoản', exact: true }).click();
-  await page.getByRole('button', { name: 'Mở vai trò quản trị demo' }).click();
+  await page.getByRole('button', { name: 'Chuyển sang quản trị' }).click();
   await page.getByRole('link', { name: 'Vào trang quản trị' }).click();
   await page.getByRole('button', { name: 'Đơn hàng', exact: true }).click();
   for (const name of ['Đã xác nhận', 'Đang giao', 'Đã giao'])
@@ -71,7 +78,7 @@ test('bản Pages đổi gợi ý, thử checkout lỗi rồi thành công, tra 
   await page.getByRole('button', { name: 'Gửi yêu cầu đổi trả' }).click();
   await expect(page.getByText(/RT-.*Chờ duyệt/)).toBeVisible();
   await page.getByRole('link', { name: 'Tài khoản', exact: true }).click();
-  await page.getByRole('button', { name: 'Mở vai trò quản trị demo' }).click();
+  await page.getByRole('button', { name: 'Chuyển sang quản trị' }).click();
   await page.getByRole('link', { name: 'Vào trang quản trị' }).click();
   await page
     .getByRole('navigation', { name: 'Chức năng quản trị' })

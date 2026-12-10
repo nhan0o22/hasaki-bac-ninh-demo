@@ -212,10 +212,18 @@ function Totals({ totals }: { totals: Quote }) {
         <dt>Phí giao hàng</dt>
         <dd>{money(totals.fee)}</dd>
       </div>
-      <div>
-        <dt>Giảm giá</dt>
-        <dd>−{money(totals.discount)}</dd>
-      </div>
+      {totals.appliedCombos?.map((combo) => (
+        <div key={combo.id}>
+          <dt>Giảm combo · {combo.name}{combo.count > 1 ? ` × ${combo.count}` : ''}</dt>
+          <dd>−{money(combo.discount)}</dd>
+        </div>
+      ))}
+      {!!(totals.couponDiscount ?? totals.discount) && (
+        <div>
+          <dt>{totals.couponDiscount === undefined ? 'Giảm giá' : 'Giảm mã ưu đãi'}</dt>
+          <dd>−{money(totals.couponDiscount ?? totals.discount)}</dd>
+        </div>
+      )}
       <div className="total">
         <dt>Tổng thanh toán</dt>
         <dd>{money(totals.total)}</dd>
@@ -576,7 +584,7 @@ export function Orders() {
               <div key={item.skuId}>
                 <Link to={`/san-pham/${item.productId}`}>{item.name}</Link>
                 <span>× {item.quantity}</span>
-                <b>{money(item.price * item.quantity)}</b>
+                <b>{money(item.price * item.quantity - (item.discountAmount ?? 0))}</b>
               </div>
             ))}
           </div>

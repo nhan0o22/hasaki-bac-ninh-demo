@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { categoryName, initialGroups, legacyBrands, type Profile } from '../shared/catalog';
+import { defaultCombos } from '../shared/combos';
 import {
   createSeed,
   lookupOrder,
@@ -74,6 +75,7 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
       products: rows('products'),
       skus: rows('skus'),
       coupons: rows('coupons'),
+      combos: rows('combos'),
       activities: rows('activity'),
       favorites: documents('favorites'),
       carts: documents('carts'),
@@ -109,6 +111,7 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
     sync('products', ['id'], data.products, before?.products ?? [], (item) => [item.id]);
     sync('skus', ['id', 'product_id'], data.skus, before?.skus ?? [], (item) => [item.id, item.productId]);
     sync('coupons', ['code'], data.coupons, before?.coupons ?? [], (item) => [item.code]);
+    sync('combos', ['id'], data.combos, before?.combos ?? [], (item) => [item.id]);
     const insert = db.prepare('INSERT INTO activity(product_id, actor, data) VALUES (?, ?, ?)');
     for (const event of data.activities.slice(before?.activities.length ?? 0))
       insert.run(event.productId, event.userId, JSON.stringify(event));
@@ -191,6 +194,15 @@ export function openDatabase(path = resolve('data/hasaki-bac-ninh.sqlite')) {
         update.run(seed.description, seed.id, original);
       }
       metadata.run('content-v3');
+    }
+    if (!db.prepare("SELECT 1 FROM metadata WHERE key='combos-v4'").get()) {
+      const add = db.prepare('INSERT OR IGNORE INTO combos(id, data) VALUES (?, ?)');
+      const present = new Set(db.prepare('SELECT id FROM products').all().map((row) => row.id));
+      for (const combo of defaultCombos()) {
+        combo.pools = combo.pools.map((pool) => pool.filter((id) => present.has(id)));
+        add.run(combo.id, JSON.stringify(combo));
+      }
+      metadata.run('combos-v4');
     }
   });
 

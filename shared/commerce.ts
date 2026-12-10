@@ -14,6 +14,7 @@ import {
   type Sku,
 } from './catalog';
 import { rankProducts } from './recommend';
+import { comboIds, defaultCombos, priceCombos, type AppliedCombo, type Combo } from './combos';
 import { day, makeSeedActivities, seedEnd, seedProducts, seedProfiles, seedSkus } from './seed';
 
 export const shipping = {
@@ -84,6 +85,7 @@ export interface OrderLine extends Line {
   price: number;
   category: Product['category'];
   imageKey?: Product['imageKey'];
+  discountAmount?: number;
 }
 export interface Checkout {
   key: string;
@@ -98,6 +100,9 @@ export interface Quote {
   items: OrderLine[];
   subtotal: number;
   discount: number;
+  comboDiscount?: number;
+  couponDiscount?: number;
+  appliedCombos?: AppliedCombo[];
   fee: number;
   total: number;
   coupon: string;
@@ -153,6 +158,7 @@ export interface ShopData {
   skus: Sku[];
   profiles: Profile[];
   coupons: Coupon[];
+  combos: Combo[];
   activities: Activity[];
   favorites: Record<string, string[]>;
   carts: Record<string, Line[]>;
@@ -167,6 +173,8 @@ export type ManagedItem = 'group' | 'brand' | 'product' | 'sku' | 'coupon';
 export type Action =
   | { type: 'view' | 'favorite'; id: string }
   | { type: 'cart'; id: string; quantity: number }
+  | { type: 'cartCombo'; id: Combo['id']; skuIds: string[] }
+  | { type: 'saveCombo'; combo: Combo }
   | { type: 'preferences'; values: Concern[] }
   | ({ type: 'checkout' } & Checkout)
   | { type: 'cancel'; id: string }
@@ -222,6 +230,7 @@ export function createSeed(): ShopData {
       { code: 'BACNINH10', percent: 10, minimum: 250000, active: true, expiresAt: null },
       { code: 'DEAL12', percent: 12, minimum: 350000, active: true, expiresAt: null },
     ],
+    combos: defaultCombos(),
     activities: makeSeedActivities(),
     favorites: {},
     carts: {},
@@ -331,6 +340,10 @@ export function viewShop(data: ShopData, actor: string, now: number) {
     .filter((event) => event.type !== 'purchase' || !cancelled.has(`${event.userId}:${event.at}`))
     .map((event) => (event.at < seedEnd ? { ...event, at: event.at + now - seedEnd } : event));
   const rankingTime = Math.max(now, data.orders.at(-1)?.createdAt ?? 0);
+  const ranked = rankProducts(
+    products, events, profile?.role === 'customer' && profile.id !== guestProfile.id ? profile : null,
+    'hybrid', rankingTime, products.length,
+  );
   return {
     profile: profile?.id === guestProfile.id || !profile ? null : profile,
     products,
@@ -340,6 +353,8 @@ export function viewShop(data: ShopData, actor: string, now: number) {
     coupons: data.coupons.filter(
       (coupon) => coupon.active && (coupon.expiresAt === null || coupon.expiresAt > now),
     ),
+    combos: data.combos.filter((combo) => combo.active),
+    comboRankIds: ranked.map((entry) => entry.product.id),
     orders,
     returns: data.returns.filter((entry) => orderIds.has(entry.orderId)),
     payments: data.payments.filter((entry) => orderIds.has(entry.orderId)),
@@ -347,14 +362,7 @@ export function viewShop(data: ShopData, actor: string, now: number) {
     cart: Object.hasOwn(data.carts, actor) ? data.carts[actor] : [],
     favorites: Object.hasOwn(data.favorites, actor) ? data.favorites[actor] : [],
     tickets: data.tickets.filter((ticket) => admin || ticket.actor === actor),
-    suggestions: rankProducts(
-      products,
-      events,
-      profile?.role === 'customer' && profile.id !== guestProfile.id ? profile : null,
-      'hybrid',
-      rankingTime,
-      12,
-    ),
+    suggestions: ranked.slice(0, 12),
     popularIds: rankProducts(products, events, null, 'popular', rankingTime, products.length).map(
       (entry) => entry.product.id,
     ),
@@ -363,6 +371,7 @@ export function viewShop(data: ShopData, actor: string, now: number) {
           products: data.products,
           skus: data.skus,
           coupons: data.coupons,
+          combos: data.combos,
           groups: data.groups,
           brands: data.brands,
           reviews: data.reviews,
@@ -384,7 +393,7 @@ export function viewShop(data: ShopData, actor: string, now: number) {
 export type ShopView = ReturnType<typeof viewShop>;
 
 export function quote(
-  data: Pick<ShopData, 'products' | 'skus' | 'coupons'>,
+  data: Pick<ShopData, 'products' | 'skus' | 'coupons' | 'combos'>,
   lines: Line[],
   rawCoupon: string,
   method: Shipping,
@@ -414,10 +423,24 @@ export function quote(
     (entry) => entry.code === coupon && entry.active && (entry.expiresAt === null || entry.expiresAt > now),
   );
   ensure(!coupon || match, 'Mã ưu đãi không hợp lệ hoặc đã hết hiệu lực.');
-  ensure(!match || subtotal >= match.minimum, 'Đơn hàng chưa đủ mức tối thiểu để áp mã.');
-  const discount = match ? Math.round((subtotal * match.percent) / 100) : 0;
+  const { cart, applied } = priceCombos(items, data.combos);
+  const eligible = cart.reduce((sum, line) => sum + line.remaining * line.price, 0);
+  ensure(!match || eligible >= match.minimum, 'Hàng lẻ chưa đủ mức tối thiểu để áp mã ưu đãi.');
+  const comboDiscount = applied.reduce((sum, combo) => sum + combo.discount, 0);
+  let eligibleSoFar = 0;
+  let couponDiscount = 0;
+  const pricedItems = items.map((item, index) => {
+    const line = cart[index];
+    eligibleSoFar += line.remaining * line.price;
+    const nextCouponDiscount = Math.round(eligibleSoFar * (match?.percent ?? 0) / 100);
+    const discountAmount = line.discount + nextCouponDiscount - couponDiscount;
+    couponDiscount = nextCouponDiscount;
+    return { ...item, discountAmount };
+  });
+  const discount = comboDiscount + couponDiscount;
   const fee = method === 'standard' && subtotal >= 249000 ? 0 : shipping[method].fee;
-  return { items, subtotal, discount, fee, total: subtotal - discount + fee, coupon };
+  return { items: pricedItems, subtotal, discount, comboDiscount, couponDiscount, appliedCombos: applied,
+    fee, total: subtotal - discount + fee, coupon };
 }
 
 export function lookupOrder(data: ShopData, rawId: string, rawLookup: string) {
@@ -498,6 +521,33 @@ export function perform(
         if (index === -1) lines.push(line);
         else lines[index] = line;
       }
+      return {};
+    }
+    case 'cartCombo': {
+      const combo = data.combos.find((entry) => entry.active && entry.id === action.id);
+      ensure(combo, 'Combo đã thay đổi hoặc ngừng áp dụng. Tải lại trang để xem gợi ý mới.', 409);
+      ensure(Array.isArray(action.skuIds) && action.skuIds.length >= 1 && action.skuIds.length <= 3
+        && action.skuIds.every(slug), 'Chọn từ 1 đến 3 món trong combo.');
+      const available = new Map(availableProducts(data).map((product) => [product.id, product]));
+      const lines = (Object.hasOwn(data.carts, actor) ? data.carts[actor] : []).map((line) => ({ ...line }));
+      const steps = new Set<number>();
+      const added: string[] = [];
+      for (const id of action.skuIds) {
+        const sku = getSku(id);
+        const product = available.get(sku.productId);
+        const step = combo.pools.findIndex((pool) => pool.includes(sku.productId));
+        ensure(step !== -1 && !steps.has(step), 'Mỗi bước trong combo chỉ chọn một món.', 409);
+        const line = lines.find((entry) => entry.skuId === sku.id);
+        const quantity = (line?.quantity ?? 0) + 1;
+        ensure(product && sku.active && quantity <= Math.min(99, sku.stock),
+          `Không thể thêm ${product?.name ?? sku.name} (${sku.id}). Kiểm tra tồn kho và thử lại.`, 409);
+        steps.add(step);
+        added.push(sku.productId);
+        if (line) line.quantity = quantity;
+        else lines.push({ skuId: sku.id, quantity });
+      }
+      data.carts[actor] = lines;
+      for (const id of added) record(id, 'cart');
       return {};
     }
     case 'preferences':
@@ -647,9 +697,13 @@ export function perform(
         const payment = paymentOf(order.id);
         const full = returnedSubtotal === order.subtotal;
         payment.status = full ? 'refunded' : 'partial_refund';
-        payment.refundAmount = full
-          ? order.total
-          : Math.round(returnedSubtotal * (1 - order.discount / order.subtotal));
+        const returnedDiscount = order.items.reduce((sum, item) => {
+          const quantity = received.reduce((total, entry) => total + (entry.skuId === item.skuId ? entry.quantity : 0), 0);
+          return sum + Math.round((item.discountAmount ?? 0) * quantity / item.quantity);
+        }, 0);
+        payment.refundAmount = full ? order.total : order.couponDiscount === undefined
+          ? Math.round(returnedSubtotal * (1 - order.discount / order.subtotal))
+          : returnedSubtotal - returnedDiscount;
       }
       return {};
     }
@@ -751,7 +805,10 @@ export function perform(
         item.active = false;
         return {};
       }
-      if (action.kind === 'product') data.skus = data.skus.filter((entry) => entry.productId !== action.id);
+      if (action.kind === 'product') {
+        data.skus = data.skus.filter((entry) => entry.productId !== action.id);
+        for (const combo of data.combos) combo.pools = combo.pools.map((pool) => pool.filter((id) => id !== action.id));
+      }
       list.splice(index, 1);
       return {};
     }
@@ -874,6 +931,20 @@ export function perform(
       if (index === -1) data.products.push(product);
       else data.products[index] = product;
       data.skus = [...data.skus.filter((s) => s.productId !== p.id), ...nextSkus];
+      return {};
+    }
+    case 'saveCombo': {
+      requireAdmin();
+      const combo = action.combo;
+      const index = combo && comboIds.includes(combo.id) ? data.combos.findIndex((entry) => entry.id === combo.id) : -1;
+      const ids = new Set(data.products.map((product) => product.id));
+      ensure(index >= 0 && text(combo.name, 2, 80) && integer(combo.percent, 1, 50) && typeof combo.active === 'boolean'
+        && Array.isArray(combo.pools) && combo.pools.length === 3
+        && combo.pools.every((pool) => Array.isArray(pool) && pool.length <= 40 && pool.every((id) => ids.has(id))),
+        'Kiểm tra tên, mức giảm từ 1–50% và danh sách sản phẩm cho ba bước.');
+      const assigned = combo.pools.flat();
+      ensure(assigned.length === new Set(assigned).size, 'Mỗi sản phẩm chỉ được chọn cho một bước trong cùng combo.');
+      data.combos[index] = { id: combo.id, name: combo.name.trim(), percent: combo.percent, active: combo.active, pools: combo.pools.map((pool) => [...pool]) };
       return {};
     }
     case 'saveCoupon': {

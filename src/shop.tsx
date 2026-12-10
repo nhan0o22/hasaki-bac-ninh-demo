@@ -29,6 +29,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { categories, categoryName, money, normalizeSearch, type Product } from '../shared/catalog';
 import { image, isPages } from './data';
 import { ProductPhoto } from './product-photo';
+import { ComboOffer } from './combo-offer';
 import { useShop } from './session';
 import { Account, Cart, CheckoutPage, Lookup, Orders, Study, Support } from './pages';
 import { Admin } from './admin';
@@ -897,6 +898,7 @@ function Detail() {
           </Link>
         </aside>
       </div>
+      {sku && <ComboOffer anchor={sku} />}
       <section className="plain section-space" id="product-information">
         <div className="tabbar">
           <button aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>

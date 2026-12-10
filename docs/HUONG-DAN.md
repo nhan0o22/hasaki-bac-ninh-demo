@@ -2,7 +2,7 @@
 
 ## Chạy gói offline trên Windows x64
 
-1. Giải nén toàn bộ gói `Hasaki-Bac-Ninh-1.2.0-Windows-x64.zip` vào một thư mục có quyền ghi.
+1. Giải nén toàn bộ gói `Hasaki-Bac-Ninh-1.3.0-Windows-x64.zip` vào một thư mục có quyền ghi.
 2. Bấm đúp **`Cai-dat-va-chay.cmd`**. Gói có sẵn Node.js portable, ứng dụng và phụ thuộc. Công cụ khởi động mở website tại `http://127.0.0.1:4175/` trong trình duyệt mặc định.
 3. Giữ cửa sổ lệnh mở trong khi sử dụng. Nhấn `Ctrl+C` để dừng. Dữ liệu được lưu tại `data/hasaki-bac-ninh.sqlite` và dùng lại ở lần chạy sau.
 
@@ -35,12 +35,21 @@ Tài khoản local dùng chung mật khẩu mẫu `BacNinhDemo26`.
 4. Mở quản trị, xác nhận đơn rồi chuyển qua **Đang giao** và **Đã giao**. Quay lại hồ sơ đã đặt đơn để đánh giá, gửi phiếu hỗ trợ hoặc yêu cầu đổi trả. Vào quản trị để duyệt và xác nhận nhận lại hàng.
 5. Mở **Nghiên cứu** để xem Recall@10 và NDCG@10 của ba phương pháp xếp hạng.
 
+### Trình diễn gợi ý combo
+
+1. Mở [Nước Tẩy Trang Dịu Nhẹ](https://nhan0o22.github.io/hasaki-bac-ninh-demo/#/san-pham/face-02). Trong bản Windows, tìm cùng tên sản phẩm. Dưới phần mua hàng, xem combo **Làm sạch kép**.
+2. Bỏ chọn một món mua kèm để xem giá lẻ, rồi chọn lại và bấm **Thêm 3 món vào giỏ**. Mở giỏ để thấy dòng giảm combo. Thử xóa một trong ba món khi giỏ chỉ có một bộ. Giảm giá sẽ được tính lại.
+3. Mở **Kem Chống Nắng Daily UV SPF50** để xem combo ban ngày. Mở **Tinh Chất Hyaluronic B5** để xem combo buổi tối. So sánh món mua kèm giữa hai hồ sơ bằng cách mở lại cùng sản phẩm.
+
+Nếu giỏ có nhiều bộ dùng chung món, hệ thống xét làm sạch kép, ban ngày rồi buổi tối. Mã ưu đãi áp dụng khi giá trị hàng lẻ đạt mức tối thiểu. Hàng đã hưởng giảm combo được tính riêng.
+
 Trên GitHub Pages, mở **Tài khoản → Chuyển sang quản trị → Vào trang quản trị**. Dữ liệu của từng phiên trở về trạng thái ban đầu khi tải lại trang. Bản Windows lưu dữ liệu vào SQLite. Cả hai bản dùng thông tin và giao dịch mô phỏng.
 
 ## Quản trị
 
 - **Tổng quan** — Mở danh sách phù hợp từ ô **SKU hết hàng** (tồn 0), **SKU sắp hết** (tồn 1–5), đơn chờ, đổi trả hoặc phiếu hỗ trợ.
 - **Hàng hóa** — Danh mục, thương hiệu, sản phẩm, SKU, kho và ưu đãi. Dùng **Ẩn và lưu trữ** để ngừng hiển thị hoặc **Khôi phục hiển thị** để bật lại. **Xóa vĩnh viễn** áp dụng cho mục chưa có tham chiếu.
+- **Combo** — Chọn **Sửa** để đổi tên, mức giảm từ 1–50%, bật hoặc tắt và thêm hoặc bỏ sản phẩm theo từng bước. Mục **Chưa đủ hàng** chỉ bước thiếu sản phẩm đang bán và còn tồn.
 - **Tìm và sửa tồn** — Tìm theo mã SKU, mã hoặc tên sản phẩm. Có thể kết hợp danh mục, thương hiệu, trạng thái và mức tồn. Bấm **Sửa tồn** bên cạnh SKU để lưu số lượng mới. Nếu có thay đổi trong lúc sửa, bấm **Tải lại tồn kho** để xem số mới.
 - **Bán hàng** — Quản lý trạng thái đơn, giao hàng, đổi trả và phiếu hỗ trợ.
 - **Khách hàng** — Khóa hoặc mở tài khoản thử, ẩn hoặc hiện đánh giá. Bản Windows kết thúc phiên đang mở của tài khoản bị khóa.
@@ -64,7 +73,7 @@ $env:HBN_DB = (Resolve-Path -LiteralPath '../Hasaki-khoi-phuc/hasaki-bac-ninh.sq
 .\Cai-dat-va-chay.cmd
 ```
 
-Lệnh khôi phục yêu cầu đường dẫn mới. Chạy `Remove-Item Env:HBN_DB -ErrorAction SilentlyContinue` trong PowerShell để quay về CSDL mặc định. Tệp sao lưu giữ tài khoản, đơn hàng và ảnh do quản trị thêm. Khi nâng cấp từ 1.1.1, đặt tệp khôi phục bằng `HBN_DB` rồi khởi động bản mới để tự bổ sung bảng ảnh.
+Lệnh khôi phục yêu cầu đường dẫn mới. Chạy `Remove-Item Env:HBN_DB -ErrorAction SilentlyContinue` trong PowerShell để quay về CSDL mặc định. Tệp sao lưu giữ tài khoản, đơn hàng, cấu hình combo và ảnh do quản trị thêm. Khi nâng cấp, đặt tệp khôi phục bằng `HBN_DB` rồi khởi động bản mới để tự bổ sung bảng còn thiếu.
 
 Nếu cổng đã được dùng, đóng server đang chạy hoặc đặt `$env:HBN_PORT = '4176'` rồi mở lại. Nếu trình duyệt chưa mở, truy cập địa chỉ in trong cửa sổ lệnh. Nếu thiếu tệp, giải nén lại toàn bộ ZIP vào thư mục trống.
 

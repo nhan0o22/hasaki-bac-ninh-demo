@@ -29,6 +29,8 @@ Migration `catalog-v2` lưu danh mục và thương hiệu ở bảng riêng. �
 
 Bảng `product_images` lưu một ảnh WebP do quản trị chọn cho mỗi sản phẩm. Dữ liệu ảnh, phiên bản ảnh và thay đổi sản phẩm được ghi cùng giao dịch. Tệp SQLite đã sao lưu chứa luôn các ảnh này. Bộ ảnh mặc định gắn theo mã sản phẩm trong bản build.
 
+Bảng `combos` lưu tên, mức giảm, trạng thái và ứng viên từng bước của ba chu trình. Gợi ý mua kèm lọc theo bước và tồn SKU, rồi dùng điểm xếp hạng hiện tại của hồ sơ. Giỏ tự ghép các bộ đủ bước theo thứ tự cố định. Checkout lưu ưu đãi và số tiền giảm đã phân bổ theo dòng hàng. Khi trả một phần dòng, hoàn theo số lượng và mức giảm đã ghi lúc mua.
+
 ## Đánh giá gợi ý
 
 Hệ thống xếp hạng kết hợp với 50% nội dung, 30% hành vi và 20% phổ biến. Xem, yêu thích, thêm giỏ và mua có trọng số lần lượt 1, 3, 4, 6. Cửa sổ xu hướng là 60 ngày. Khi chưa có hồ sơ, hệ thống dùng độ phổ biến của lượt mua. Chia tập theo thời gian, đánh giá trên các lượt mua sau mốc 22/03/2026 UTC. Loại sản phẩm không hợp lệ khỏi tập gợi ý. Recall@10 và NDCG@10 trung bình qua các hồ sơ đủ điều kiện.

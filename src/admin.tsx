@@ -15,6 +15,7 @@ import {
 } from './admin-tools';
 import { ConcernPicker } from './pages';
 import { CoverEditor } from './cover-editor';
+import { ComboAdmin } from './combo-admin';
 import { getState } from './data';
 import { ProductPhoto } from './product-photo';
 import { useShop } from './session';
@@ -28,6 +29,7 @@ const navigation = [
       ['products', 'Sản phẩm và kho'],
       ['groups', 'Danh mục'],
       ['brands', 'Thương hiệu'],
+      ['combos', 'Combo'],
       ['coupons', 'Ưu đãi'],
     ],
   },
@@ -54,7 +56,7 @@ const visibleFilters: [string, string][] = [
   ['active', 'Đang hiển thị'],
   ['hidden', 'Lưu trữ'],
 ];
-const filters: Record<Exclude<Section, 'overview'>, [string, string][]> = {
+const filters: Record<Exclude<Section, 'overview' | 'combos'>, [string, string][]> = {
   products: visibleFilters,
   groups: visibleFilters,
   brands: visibleFilters,
@@ -321,7 +323,7 @@ export function Admin() {
                 </button>
               </div>
             </section>
-          ) : tab !== 'products' ? (
+          ) : tab !== 'products' && tab !== 'combos' ? (
             <ListBar
               label="Tìm trong danh sách"
               control={control}
@@ -329,6 +331,7 @@ export function Admin() {
               filters={filters[tab]}
             />
           ) : null}
+          {tab === 'combos' && <ComboAdmin admin={admin} />}
           {(tab === 'groups' || tab === 'brands') && (
             <section className="plain section-space">
               <CatalogEditor

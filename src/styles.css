@@ -899,6 +899,145 @@ input[type='radio'] {
   font-size: 22px;
   margin-block: 5px 7px;
 }
+.combo-offer {
+  border: 1px solid #d3e6db;
+}
+.combo-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  color: var(--dark);
+  margin-bottom: 14px;
+}
+.combo-heading h2,
+.combo-heading p {
+  margin: 0;
+}
+.combo-heading p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.combo-badge {
+  margin-left: auto;
+  background: #eaf5ed;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.combo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 24%);
+  gap: 12px;
+}
+.combo-items {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.combo-item,
+.combo-summary,
+.combo-admin-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px;
+}
+.combo-item {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.combo-step,
+.combo-admin-product {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.combo-step {
+  min-height: 27px;
+  color: var(--dark);
+  font-weight: 700;
+}
+.combo-step input {
+  accent-color: var(--green);
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  flex: none;
+}
+.combo-item a {
+  display: grid;
+  gap: 5px;
+}
+.combo-item img {
+  width: min(100%, 120px);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
+  object-fit: contain;
+}
+.combo-item b,
+.combo-total strong {
+  color: #a23802;
+}
+.combo-summary {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 7px;
+  padding: 12px;
+  background: #f0f8f3;
+}
+.combo-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.combo-total strong {
+  font-size: 22px;
+}
+.combo-summary a {
+  text-decoration: underline;
+}
+.combo-admin-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.combo-admin-card p,
+.combo-admin-card ul {
+  margin-block: 6px;
+}
+.combo-admin-card ul {
+  padding-inline-start: 20px;
+}
+.combo-admin-step {
+  min-inline-size: 0;
+}
+.combo-admin-step select {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .combo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .combo-items {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .combo-item {
+    padding: 5px;
+    overflow-wrap: anywhere;
+  }
+  .combo-badge {
+    margin-left: 0;
+  }
+}
 .brand-label,
 .meta {
   color: var(--green);
